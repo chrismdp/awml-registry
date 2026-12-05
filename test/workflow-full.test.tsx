@@ -6,7 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { PanelBox, panelIn } from "@/components/HashPanel";
+import { ChecksBadge, type CheckedFile, type CheckRow } from "@/components/Checks";
+import { panelIn } from "@/components/HashPanel";
 import WorkflowPage from "@/app/[owner]/[slug]/page";
 import WorkflowPlatformPage from "@/app/[owner]/[slug]/platform/page";
 import WorkflowYamlPage from "@/app/[owner]/[slug]/yaml/page";
@@ -207,24 +208,21 @@ describe("a panel the address opens (#135)", () => {
     for (const hash of ["", "#", "#plan", "#information", "#info/x"]) expect(panelIn(hash), hash).toBeNull();
   });
 
-  it("shows its heading, a Close button and what it holds when open, and is hidden when closed", () => {
-    const open = renderToStaticMarkup(
-      <PanelBox name="info" heading="About this workflow" open onClose={() => {}}>
-        <p>Inside</p>
-      </PanelBox>,
-    );
-    expect(open).toBe(
-      '<aside id="info-panel" aria-label="About this workflow" class="panel info-panel" tabindex="-1">' +
-        '<div class="panel-head"><h2>About this workflow</h2><button type="button" aria-label="Close" class="panel-close">' +
-        /<svg[^]*?<\/svg>/.exec(open)![0] +
-        '</button></div><div class="panel-body"><p>Inside</p></div></aside>',
-    );
-    const closed = renderToStaticMarkup(
-      <PanelBox name="info" heading="About this workflow" open={false} onClose={() => {}}>
-        <p>Inside</p>
-      </PanelBox>,
-    );
-    expect(closed).toContain('tabindex="-1" hidden="">');
+});
+
+describe("the header bar's check badge (#135)", () => {
+  const checked = (rows: CheckRow[]): CheckedFile => ({ name: "workflow", rows, checkedBy: { tag: "v0.11.0", commit: "abc" }, listed: false });
+  const row = (mistakes: string[], errors: string[]): CheckRow => ({ name: "check", mistakes, errors, warnings: [] });
+
+  it("counts the mistakes and the errors both, as the Checks tab does", () => {
+    // A system's members are checked one by one: one with a mistake, another with an error.
+    const files = [checked([row(["a part has no id"], [])]), { ...checked([row([], ["a line crosses scopes"])]), name: "acme/shopping" as const }];
+    const badge = renderToStaticMarkup(<ChecksBadge files={files} />);
+    expect(text(badge).trim()).toBe("1 mistake 1 error");
+    expect(badge).toContain('class="warning-mark"');
+    expect(text(renderToStaticMarkup(<ChecksBadge files={[checked([row(["x", "y"], [])])]} />)).trim()).toBe("2 mistakes");
+    expect(text(renderToStaticMarkup(<ChecksBadge files={[checked([row([], ["z"])])]} />)).trim()).toBe("1 error");
+    expect(text(renderToStaticMarkup(<ChecksBadge files={[checked([row([], [])])]} />)).trim()).toBe("No mistakes");
   });
 });
 

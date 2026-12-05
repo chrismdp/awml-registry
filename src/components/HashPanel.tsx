@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 // The panels a workflow's page opens over itself (#135): Info, the details
 // the side panel once held, and Change, how to save the next version. Which
@@ -80,35 +80,12 @@ export function HashPanel({ name, heading, children }: { name: PanelName; headin
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
-  return (
-    <PanelBox name={name} heading={heading} open={open} onClose={() => show(null)} box={box}>
-      {children}
-    </PanelBox>
-  );
-}
-
-// The panel as it is drawn: its heading and Close button, then what it holds,
-// which scrolls inside it.
-export function PanelBox({
-  name,
-  heading,
-  open,
-  onClose,
-  box,
-  children,
-}: {
-  name: PanelName;
-  heading: string;
-  open: boolean;
-  onClose: () => void;
-  box?: Ref<HTMLElement>;
-  children: ReactNode;
-}) {
+  // Its heading and Close button, then what it holds, which scrolls inside it.
   return (
     <aside id={`${name}-panel`} aria-label={heading} className={`panel ${name}-panel`} tabIndex={-1} hidden={!open} ref={box}>
       <div className="panel-head">
         <h2>{heading}</h2>
-        <button type="button" aria-label="Close" className="panel-close" onClick={onClose}>
+        <button type="button" aria-label="Close" className="panel-close" onClick={() => show(null)}>
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
