@@ -83,10 +83,10 @@ jobs:
           }
           rebased="$RUNNER_TEMP/rebased"
           mkdir -p "$rebased"
-          bot_id="$(gh api "users/awml-factory%5Bbot%5D" --jq .id)"
+          bot_id="$(gh api "users/chrismdp-factory%5Bbot%5D" --jq .id)"
           case "$bot_id" in ''|*[!0-9]*) echo "The app's bot has no id: $bot_id"; exit 1 ;; esac
-          safe=(-c core.hooksPath=/dev/null -c core.fsmonitor=false -c user.name='awml-factory[bot]'
-            -c user.email="$bot_id+awml-factory[bot]@users.noreply.github.com")
+          safe=(-c core.hooksPath=/dev/null -c core.fsmonitor=false -c user.name='chrismdp-factory[bot]'
+            -c user.email="$bot_id+chrismdp-factory[bot]@users.noreply.github.com")
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           pulls='[]'
           conflicted=false
@@ -111,7 +111,7 @@ jobs:
             # The factory's own pull requests, by the app's exact login and type on a build/issue-
             # branch, and those of anyone GitHub says may write to the repository, not how they're
             # associated with it.
-            if ! jq -e '.user.login == "awml-factory[bot]" and .user.type == "Bot" and (.head.ref | startswith("build/issue-"))' \
+            if ! jq -e '.user.login == "chrismdp-factory[bot]" and .user.type == "Bot" and (.head.ref | startswith("build/issue-"))' \
               <<< "$pull" > /dev/null; then
               login="$(jq -r '.user.login' <<< "$pull")"
               may_write "$login" || continue
@@ -238,7 +238,7 @@ jobs:
           # Main's engine build script, which builds each clone's engine from the clone's own pin.
           mkdir -p "$HOST_DIR/engine/scripts"
           cp scripts/engine-build.sh scripts/engine-lib.sh scripts/engine-pin.mjs "$HOST_DIR/engine/scripts/"
-          id="$(gh api "users/awml-factory%5Bbot%5D" --jq .id)"
+          id="$(gh api "users/chrismdp-factory%5Bbot%5D" --jq .id)"
           case "$id" in ''|*[!0-9]*) echo "The app's bot has no id: $id"; exit 1 ;; esac
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           safe_git() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_NO_REPLACE_OBJECTS=1 command git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c diff.external= "$@"; }
@@ -255,8 +255,8 @@ jobs:
             safe_git -C "$root/work" config core.hooksPath /dev/null
             safe_git -C "$root/work" config core.fsmonitor false
             safe_git -C "$root/work" config core.editor true
-            safe_git -C "$root/work" config user.name "awml-factory[bot]"
-            safe_git -C "$root/work" config user.email "$id+awml-factory[bot]@users.noreply.github.com"
+            safe_git -C "$root/work" config user.name "chrismdp-factory[bot]"
+            safe_git -C "$root/work" config user.email "$id+chrismdp-factory[bot]@users.noreply.github.com"
             base="$(safe_git merge-base "$head_sha" "$MAIN_SHA")"
             safe_git log --oneline "$base..$head_sha" > "$root/in/branch-log.txt"
             safe_git log --oneline "$base..$MAIN_SHA" > "$root/in/main-log.txt"

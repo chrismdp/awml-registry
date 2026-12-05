@@ -110,7 +110,7 @@ jobs:
           pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&base=main&state=open" |
             jq -r --arg repository "$GITHUB_REPOSITORY" --arg branch "$BRANCH" --arg head "$HEAD_SHA" \
               '[.[] | select(.base.ref == "main" and .head.ref == $branch and .head.repo.full_name == $repository
-                and .user.login == "awml-factory[bot]" and .user.type == "Bot"
+                and .user.login == "chrismdp-factory[bot]" and .user.type == "Bot"
                 and .head.sha == $head)] | first | .number // empty')"
           case "$pr" in *[!0-9]*) leave "The pull request's number isn't a number." ;; esac
           [ -n "$pr" ] || leave "No open pull request on $BRANCH is at CI's commit, so a newer CI result decides."

@@ -148,7 +148,7 @@ jobs:
             exit 1
           }
           [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ] || refuse "This pull request comes from a fork"
-          if [ "$AUTHOR" = "awml-factory[bot]" ] && [ "$AUTHOR_TYPE" = Bot ]; then exit 0; fi
+          if [ "$AUTHOR" = "chrismdp-factory[bot]" ] && [ "$AUTHOR_TYPE" = Bot ]; then exit 0; fi
           [[ "$AUTHOR" =~ ^[A-Za-z0-9-]{1,39}$ ]] || refuse "This pull request's author has no login GitHub gives a person"
           if may_write "$AUTHOR"; then exit 0; fi
           refuse "This pull request was opened by someone who may not write to the repository"
@@ -272,7 +272,7 @@ jobs:
     # Classify needs no copy of it.
     if: >-
       ${{ needs.review.result == 'success' && startsWith(github.head_ref, 'build/issue-') &&
-      github.event.pull_request.user.login == 'awml-factory[bot]' && github.event.pull_request.user.type == 'Bot' }}
+      github.event.pull_request.user.login == 'chrismdp-factory[bot]' && github.event.pull_request.user.type == 'Bot' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

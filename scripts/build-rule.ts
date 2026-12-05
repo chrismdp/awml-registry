@@ -32,7 +32,7 @@ export type Judged = {
 
 const verdicts = ["ship", "show", "ask"] as const;
 // The factory's app's bot, which makes the build's and the fixer's commits.
-const factory = "awml-factory[bot]";
+const factory = "chrismdp-factory[bot]";
 // The line each fix commit's message carries, which survives a rebase. fix.yml writes it, and counts
 // the fix commits on a branch by the same pattern, in jq, as the rule does.
 export const fixLine = /(^|\n)Factory-Fix: /;
