@@ -89,8 +89,13 @@ const tabs = (html: string) =>
     selected: attrs.includes('aria-selected="true"'),
   }));
 
-// The page's header: owner / slug, title, visibility and version.
-const header = (html: string) => text(html.split('<section class="wf-head">')[1].split("</section>")[0]).trim();
+// The page's header bar but its tabs (#135): owner /, title, what checking found, visibility and
+// version, then its buttons.
+const header = (html: string) =>
+  text(/<header class="wf-bar">([^]*?)<\/header>/.exec(html)![1].replace(/<div role="tablist"[^]*?<\/div>/, "")).trim();
+
+// The page without the panels its header's Info and Change open (#135), which start closed.
+const withoutPanels = (html: string) => html.replace(/<aside id="(info|change)-panel"[^]*?<\/aside>/g, "");
 
 // The messages `awml check` gives for test/fixtures/bad.yaml.
 const badMessages = () =>
@@ -202,7 +207,7 @@ describe("a workflow's page", () => {
     await push(o, "bin-day", ana, binDayPair);
     const page = await renderPage(WorkflowPage, { owner: o, slug: "bin-day" });
     const shown = text(page.html);
-    expect(shown).toContain(`${o} / bin-day Bin day Public · Version 1 of 1 Fork Who may see each part`);
+    expect(shown).toContain(`${o} / Bin day No mistakes Public · Version 1 of 1 Who may see each part`);
     expect(drawing(page.html)).toEqual(await expectedOf([binDayPair.security]));
     expect(tabs(page.html)).toEqual([
       { href: `/${o}/bin-day/security`, label: "Who may see each part", selected: true },
@@ -226,20 +231,22 @@ describe("a workflow's page", () => {
     ).toEqual([`/${o}/bin-day/platform`]);
   });
 
-  it("keeps its header to the owner, title, visibility, version and Fork on every view: no other buttons and no badge", async () => {
+  it("keeps its header bar to the owner, title, checks, visibility, version, Change and Fork on every view, and Info on the drawn ones (#135)", async () => {
     const ana = await person("ana");
     const o = ana.username;
     await push(o, "dinners", ana, { security, platform });
     const params = { owner: o, slug: "dinners" };
-    for (const page of [
-      WorkflowPage,
-      WorkflowSecurityPage,
-      WorkflowPlatformPage,
-      WorkflowYamlPage,
-      WorkflowChecksPage,
-    ]) {
+    const reasons = await engine.convert([security, platform]);
+    const mistakes = "error" in reasons ? reasons.error.split("\n").length : 0;
+    for (const [page, info] of [
+      [WorkflowPage, "Info "],
+      [WorkflowSecurityPage, "Info "],
+      [WorkflowPlatformPage, "Info "],
+      [WorkflowYamlPage, ""],
+      [WorkflowChecksPage, ""],
+    ] as const) {
       const html = (await renderPage(page, params)).html;
-      expect(header(html), page.name).toBe(`${o} / dinners The family's dinners Public · Version 1 of 1 Fork`);
+      expect(header(html), page.name).toBe(`${o} / The family's dinners ${mistakes} mistakes Public · Version 1 of 1 ${info}Change Fork`);
       expect(html, page.name).not.toContain("Change this workflow");
       expect(html, page.name).not.toContain("Download YAML");
     }
@@ -258,7 +265,7 @@ describe("a workflow's page", () => {
 
     const drawn = await renderPage(VersionPlatformPage, v1);
     expect(drawn.status).toBe(200);
-    expect(header(drawn.html)).toMatch(new RegExp(`^${o} / bin-day Bin day for two Public · Version 1 of 2 #2 `));
+    expect(header(drawn.html)).toMatch(new RegExp(`^${o} / Bin day for two No mistakes Public · Version 1 of 2 #2 `));
     expect(drawing(drawn.html)?.scopes).toContain("pi");
     expect(tabs(drawn.html)).toEqual([
       { href: `/${o}/bin-day/v/1/security`, label: "Who may see each part", selected: false },
@@ -337,12 +344,13 @@ describe("a workflow's page", () => {
     expect(shown).toContain("Everything in it Triggers 3 Reviews 1 Notes 3 Connectors 3 Surfaces 3 Scopes 3");
   });
 
-  it("orders the side panel: who decides, outside actions, what leaves, change it, everything in it", async () => {
+  it("orders the Info panel: who decides, outside actions, what leaves, everything in it (#135)", async () => {
     const ana = await person("ana");
     await push(ana.username, "dinners", ana, { security, platform });
     await push(ana.username, "dinners", ana, { security: withTitle("Dinners"), platform });
-    const shown = text((await renderPage(WorkflowPage, { owner: ana.username, slug: "dinners" })).html);
-    const order = ["Who decides", "Outside actions", "Leaves its scope", "Change it", "Everything in it"];
+    const html = (await renderPage(WorkflowPage, { owner: ana.username, slug: "dinners" })).html;
+    const shown = text(/<aside id="info-panel"[^]*?<\/aside>/.exec(html)![0]);
+    const order = ["Who decides", "Outside actions", "Leaves its scope", "Everything in it"];
     const at = order.map((h) => shown.indexOf(h));
     expect(
       at.every((i) => i >= 0),
@@ -387,18 +395,20 @@ describe("a workflow's page", () => {
 describe("a workflow's YAML view", () => {
   const tricky = binDay.replace("title: Bin day", "title: Bin <day> & co");
 
-  it("shows only the raw files under the header: no drawing, no summary panels and no Change it box", async () => {
+  it("shows only the raw files under the header: no drawing, no summary panels and no Change it box but the closed one Change opens", async () => {
     const ana = await person("ana");
     const o = ana.username;
     const titled = withTitle("Dinners <b>&</b>");
     await push(o, "dinners", ana, { security: titled, platform });
     const page = await renderPage(WorkflowYamlPage, { owner: o, slug: "dinners" });
     expect(page.status).toBe(200);
-    const shown = text(page.html);
+    expect(page.html).toMatch(/<aside id="change-panel"[^>]*hidden="">/);
+    const shown = text(withoutPanels(page.html));
     const reasons = await engine.convert([titled, platform]);
+    const mistakes = "error" in reasons ? reasons.error.split("\n").length : 0;
     expect(shown).toContain(
-      `${o} / dinners Dinners <b>&</b> Public · Version 1 of 1 Fork ` +
-        `Who may see each part Where each part runs Where it can run YAML Checks ${"error" in reasons ? reasons.error.split("\n").length : 0} mistakes ` +
+      `${o} / Dinners <b>&</b> ${mistakes} mistakes Public · Version 1 of 1 ` +
+        `Who may see each part Where each part runs Where it can run YAML Checks ${mistakes} mistakes Change Fork ` +
         "security.yaml Copy Download security.yaml is AWML 0.2, as it was pushed. " +
         "The registry draws, checks and fits it converted to AWML 0.11. # The family's dinners",
     );
@@ -520,8 +530,8 @@ describe("a workflow's Checks view", () => {
     const converted = await engine.convert([security]);
     const warned = "file" in converted ? await engine.warnings(converted.file) : [];
     expect(warned.length).toBeGreaterThan(0);
-    expect(text(page.html)).toContain(
-      `${o} / dinners The family's dinners Public · Version 1 of 1 Fork Who may see each part Where each part runs Where it can run YAML Checks ${platformReasons.length} mistakes ` +
+    expect(text(withoutPanels(page.html))).toContain(
+      `${o} / The family's dinners ${platformReasons.length} mistakes Public · Version 1 of 1 Who may see each part Where each part runs Where it can run YAML Checks ${platformReasons.length} mistakes Change Fork ` +
         `${CHECKS_INTRO} ` +
         `security.yaml Checked by AWML ${engine.version.tag} awml check No mistakes ${warned.length} warnings Warnings don't fail the check. ${warned.join(" ")} ` +
         `platform.yaml Checked by AWML ${engine.version.tag} awml convert ${platformReasons.length} mistakes ${platformReasons.join(" ")} ` +
@@ -531,9 +541,9 @@ describe("a workflow's Checks view", () => {
       `href="https://github.com/chrismdp/awml/blob/${engine.version.commit}/SPEC.md#the-file-format"`,
     );
     expect(page.html).not.toContain("<figure");
-    expect(page.html).not.toContain("<pre");
+    expect(withoutPanels(page.html)).not.toContain("<pre");
     for (const gone of ["Who decides", "Outside actions", "Leaves its scope", "Everything in it", "Change it"])
-      expect(text(page.html), gone).not.toContain(gone);
+      expect(text(withoutPanels(page.html)), gone).not.toContain(gone);
   });
 
   it("counts the mistakes on its tab and lists each under its file, and a file with mistakes is not drawn", async () => {
@@ -549,7 +559,7 @@ describe("a workflow's Checks view", () => {
     expect(page.status).toBe(200);
     expect(tabs(page.html)[3]).toEqual({ href: `/${o}/dinners/checks`, label: "Checks 1 mistake", selected: true });
     expect(text(page.html)).toContain(`security.yaml Checked by AWML ${engine.version.tag} awml check 1 mistake ${mistake} `);
-    expect(header(page.html)).toBe(`${o} / dinners The family's dinners Public · Version 1 of 1 Fork`);
+    expect(header(page.html)).toBe(`${o} / The family's dinners 1 mistake Public · Version 1 of 1 Change Fork`);
 
     const drawn = await renderPage(WorkflowPage, { owner: o, slug: "dinners" });
     expect(drawn.status).toBe(200);

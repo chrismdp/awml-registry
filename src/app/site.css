@@ -77,6 +77,15 @@ pre, code { font-family: var(--mono); }
 .site-nav a[aria-current="page"] { font-weight: 700; }
 .account { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: none; }
 .account:hover { color: var(--ink); }
+/* On a phone the site header stays one line: the mark without the word, and
+   the avatar without the name, each still named for a screen reader. */
+@media (max-width: 600px) {
+  .site-header { flex-wrap: nowrap; gap: 12px; padding: 14px 0; }
+  .site-header .left { flex-wrap: nowrap; gap: 18px; min-width: 0; }
+  .site-header .brand span, .site-header .account > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .site-nav { flex-wrap: nowrap; gap: 14px; }
+  .site-header .button { flex: none; padding: 10px 16px; }
+}
 .avatar {
   width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: var(--paper);
   display: inline-flex; align-items: center; justify-content: center; font-weight: 700;
@@ -133,7 +142,7 @@ pre, code { font-family: var(--mono); }
 .wf-body { display: flex; flex-wrap: wrap; gap: 28px; padding-bottom: 80px; align-items: start; }
 .wf-body > main { flex: 999 1 640px; min-width: 0; }
 .wf-body > aside { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.tabs { display: inline-flex; flex-wrap: nowrap; gap: 4px; background: var(--wash); border-radius: 999px; padding: 4px; margin-bottom: 16px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.tabs { position: relative; display: inline-flex; flex-wrap: nowrap; gap: 4px; background: var(--wash); border-radius: 999px; padding: 4px; margin-bottom: 16px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs a {
   color: var(--ink-soft); font-weight: 600; font-size: 15px; padding: 10px 18px; border-radius: 999px;
@@ -155,6 +164,90 @@ pre, code { font-family: var(--mono); }
 .part-menu a { display: block; padding: 8px; border-radius: 8px; font-family: var(--mono); font-size: 13px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .part-menu a:hover, .part-menu a:focus-visible { background: var(--wash); outline: none; box-shadow: inset 0 0 0 2px var(--link); }
 @media (max-width: 600px) { .figure { padding: 20px; border-radius: 22px; } .flow-frame { height: min(78vh, 640px); } .tabs { border-radius: 24px; } .tabs a { padding: 10px 14px; font-size: 14px; } }
+/* A workflow's page and a system's map with the drawing filling the screen
+   (#135): the site header, then the workflow's own bar under it, then the
+   drawing in the rest of the window, with its details in a panel over it.
+   The tabs with no drawing keep their layout under the bar. */
+.wrap:has(.wf-full) { max-width: none; padding: 0; }
+.wrap:has(.wf-full) > .site-header { padding: 14px 24px; }
+.wrap:has(.wf-stage-wrap) { height: 100dvh; display: flex; flex-direction: column; }
+.wrap:has(.wf-stage-wrap) > main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.wrap:has(.wf-stage-wrap) .wf-full { flex: 1 1 auto; min-height: 0; }
+/* The bar, then the page under it, where the Change panel hangs too. */
+.wf-full { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+.wf-full > .wf-bar { grid-row: 1; }
+.wf-full > * { min-width: 0; }
+.wf-full > :not(.wf-bar) { grid-row: 2; grid-column: 1; }
+/* The workflow's bar: the title and the actions on one line with the tabs
+   under them, or, on a screen wide enough, all on one line as in the design.
+   The status goes under the title when the two don't fit side by side. */
+.wf-bar { padding: 12px 24px; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "title actions" "tabs tabs"; align-items: center; gap: 10px 20px; border-bottom: 1px solid var(--rule); }
+.wf-bar-title { grid-area: title; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.wf-bar-name { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; align-items: baseline; gap: 14px; }
+.wf-bar-status { flex: none; display: flex; align-items: center; gap: 14px; }
+.wf-bar-actions { grid-area: actions; position: relative; display: flex; align-items: center; gap: 12px; }
+@media (min-width: 1600px) {
+  .wf-bar { min-height: 64px; padding: 0 24px; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title tabs actions"; }
+  .wf-bar-title { flex-wrap: nowrap; }
+}
+.wf-bar-owner { margin: 0; font-family: var(--mono); font-size: 14px; color: var(--ink-faint); white-space: nowrap; }
+.wf-bar-owner a { color: var(--ink-faint); }
+.wf-bar h1 { min-width: 0; font-size: 22px; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wf-bar .badge { flex: 0 0 auto; align-self: center; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+.wf-bar-meta { font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
+.wf-bar .tabs { grid-area: tabs; justify-self: start; margin: 0; }
+.wf-bar .tabs a { padding: 8px 16px; font-size: 14px; }
+.wf-bar .button { flex: 0 0 auto; min-height: 44px; padding: 0 16px; font-size: 14px; }
+.wf-bar-info { gap: 8px; }
+.wf-bar .wf-bar-info { padding-left: 12px; }
+.wf-bar-info[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.wf-bar-change[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.wf-bar .fork-form { left: auto; right: 0; }
+.wf-full > .wf-body, .wf-full > .full { width: 100%; max-width: 1320px; margin: 0 auto; padding: 28px var(--gutter) 80px; }
+.wf-stage-wrap { flex: 1 1 auto; min-height: 480px; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
+.wf-stage-wrap > .implementations, .wf-stage-wrap > .incomplete { flex: none; margin: 0; }
+.figure.wf-stage { flex: 1 1 auto; min-height: 0; position: relative; border-radius: 20px; display: flex; flex-direction: column; }
+.wf-stage > .flow-frame { flex: 1 1 auto; min-height: 0; height: auto; }
+/* Info, over the drawing's right side, and Change, under the bar on any tab:
+   each scrolls inside itself. An open Info panel moves the switches aside. */
+.panel { position: absolute; z-index: 20; top: 16px; right: 16px; bottom: 16px; width: 380px; max-width: calc(100% - 32px); display: flex; flex-direction: column; overflow: hidden; background: var(--paper); border-radius: 20px; box-shadow: 0 0 0 1px var(--rule), 0 12px 32px rgba(22, 23, 27, 0.12); }
+.panel[hidden] { display: none; }
+.panel:focus { outline: none; }
+.panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--rule); }
+.panel-head h2 { font-size: 17px; font-weight: 800; }
+.panel-close { width: 44px; height: 44px; border: none; border-radius: 999px; background: transparent; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.panel-close:hover { background: var(--wash); }
+.panel-close:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.panel-body > .side { padding: 18px; border-radius: 16px; }
+.panel-body > .side h2 { font-size: 16px; }
+.panel-body > .forked-from { margin: 0; font-size: 14px; }
+.panel-body > .sys-description { margin: 0; font-size: 14px; line-height: 1.5; }
+/* Change hangs just under the bar, however many lines the bar takes. */
+.change-panel { position: absolute; top: 12px; bottom: auto; right: 24px; max-height: calc(100dvh - 220px); }
+.change-panel .change { padding: 20px; }
+.change-panel .change > p { margin: 0; }
+.wf-stage:has(> .info-panel:not([hidden])) .flow-switches { right: 408px; }
+/* On a phone the bar takes a line for the title and status, one for the
+   actions and one for the tabs, which scroll sideways. The drawing takes most
+   of the screen and a panel is a sheet across the bottom of it. */
+@media (max-width: 760px) {
+  .wrap:has(.wf-full) > .site-header { padding: 12px 16px; }
+  .wf-bar { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "actions" "tabs"; gap: 10px; padding: 10px 16px 12px; }
+  .wf-bar-title { gap: 4px 10px; }
+  .wf-bar-name { gap: 8px; }
+  .wf-bar-status { gap: 10px; }
+  .wf-bar h1 { font-size: 18px; }
+  .wf-bar-actions { gap: 8px; }
+  .wf-bar .tabs { display: inline-flex; width: auto; max-width: 100%; border-radius: 999px; overflow-x: auto; }
+  .wf-bar .tabs a { justify-content: flex-start; white-space: nowrap; padding: 8px 14px; }
+  .wf-bar .button { padding: 0 14px; }
+  .wrap:has(.wf-stage-wrap) { height: auto; }
+  .wf-stage-wrap { min-height: 0; padding: 12px 12px 16px; }
+  .wf-stage > .flow-frame { flex: none; height: 74dvh; }
+  .panel, .change-panel { position: fixed; z-index: 30; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 80dvh; border-radius: 22px 22px 0 0; }
+  .wf-stage:has(> .info-panel:not([hidden])) .flow-switches { right: 10px; }
+}
 /* The YAML and Checks views: full width, under the tabs. */
 .full { padding-bottom: 80px; }
 /* The YAML view: only the files, each scrolling inside its own box. */

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import MarkdownIt from "markdown-it";
 import type { Summary } from "@/engine";
 import type { SystemTab } from "@/server/page";
@@ -7,6 +8,8 @@ import type { Visibility } from "@/server/push";
 import { names } from "@/server/summary";
 import { Checks, ChecksMark, type CheckedFile } from "./Checks";
 import { Drawing } from "./Drawing";
+import { HashPanel } from "./HashPanel";
+import { PageBar } from "./PageBar";
 import { undrawnText, type Drawings, type Undrawn } from "./flow/drawing";
 import { Versions, type ListedVersion } from "./VersionList";
 import { count } from "./words";
@@ -64,6 +67,64 @@ export function SystemView(p: SystemViewProps) {
   const base = `/${p.owner}/systems/${p.slug}`;
   const latest = p.versions[0]?.number ?? p.number;
   const tabs = Object.keys(TAB) as SystemTab[];
+  const tablist = (
+    <div role="tablist" aria-label="View" className="tabs">
+      {tabs.map((tab) => (
+        <a key={tab} role="tab" href={tab === "map" ? p.address : `${p.address}/${tab}`} aria-selected={tab === p.tab}>
+          {TAB[tab]}
+          {tab === "checks" && <ChecksMark files={p.checks} />}
+        </a>
+      ))}
+    </div>
+  );
+  const versions = (
+    <Versions
+      versions={p.versions}
+      number={p.number}
+      href={(n) => `${n === latest ? base : `${base}/v/${n}`}${p.tab === "map" ? "" : `/${p.tab}`}`}
+    />
+  );
+  const incomplete = p.hidden > 0 && (
+    <p className="incomplete">
+      This system is shown incomplete: {count(p.hidden, "of its workflows is", "of its workflows are")} private to
+      you, so every tab leaves {p.hidden === 1 ? "it" : "them"} out.
+    </p>
+  );
+  const description = p.description && (
+    <div className="sys-description" dangerouslySetInnerHTML={{ __html: markdown.render(p.description) }} />
+  );
+  // Only the Map fills the screen, its description and workflows behind Info
+  // (#135); the other tabs keep the header and the side column.
+  if (p.tab === "map")
+    return (
+      <article className="wf-full">
+        <PageBar
+          owner={
+            <>
+              <Link href={`/${p.owner}`}>{p.owner}</Link> / systems /
+            </>
+          }
+          title={p.title}
+          checks={p.checks}
+          meta={
+            <>
+              System · {p.visibility === "public" ? "Public" : "Private"} · {versions}
+            </>
+          }
+          tabs={tablist}
+          info
+        />
+        <div className="wf-stage-wrap">
+          {incomplete}
+          <Panel {...p}>
+            <HashPanel name="info" heading="About this system">
+              {description}
+              <Members {...p} />
+            </HashPanel>
+          </Panel>
+        </div>
+      </article>
+    );
   return (
     <article>
       <section className="wf-head">
@@ -74,77 +135,68 @@ export function SystemView(p: SystemViewProps) {
           <h1>{p.title}</h1>
           <div className="meta">
             <div className="note">
-              System · {p.visibility === "public" ? "Public" : "Private"} ·{" "}
-              <Versions
-                versions={p.versions}
-                number={p.number}
-                href={(n) => `${n === latest ? base : `${base}/v/${n}`}${p.tab === "map" ? "" : `/${p.tab}`}`}
-              />
+              System · {p.visibility === "public" ? "Public" : "Private"} · {versions}
             </div>
           </div>
-          {p.description && <div className="sys-description" dangerouslySetInnerHTML={{ __html: markdown.render(p.description) }} />}
+          {description}
         </div>
       </section>
 
       <div className="wf-body">
         <main>
-          {p.hidden > 0 && (
-            <p className="incomplete">
-              This system is shown incomplete: {count(p.hidden, "of its workflows is", "of its workflows are")} private
-              to you, so every tab leaves {p.hidden === 1 ? "it" : "them"} out.
-            </p>
-          )}
-          <div role="tablist" aria-label="View" className="tabs">
-            {tabs.map((tab) => (
-              <a key={tab} role="tab" href={tab === "map" ? p.address : `${p.address}/${tab}`} aria-selected={tab === p.tab}>
-                {TAB[tab]}
-                {tab === "checks" && <ChecksMark files={p.checks} />}
-              </a>
-            ))}
-          </div>
+          {incomplete}
+          {tablist}
           <Panel {...p} />
         </main>
 
         <aside>
-          <section className="side">
-            <h2>
-              Workflows <span className="tab-count">{p.members.length + p.hidden}</span>
-            </h2>
-            <ul className="forks members">
-              {p.members.map((m) =>
-                m.state === "found" ? (
-                  <li key={`${m.owner}/${m.slug}`}>
-                    <Link href={`/${m.owner}/${m.slug}`}>{m.title}</Link>
-                    <span className="note">
-                      {` · ${m.owner}/${m.slug}`}
-                      {m.visibility === "private" ? " · private" : ""}
-                      {m.drawn ? "" : " · not drawn"}
-                    </span>
-                  </li>
-                ) : (
-                  <li key={`${m.owner}/${m.slug}`}>
-                    {`${m.owner}/${m.slug}`}
-                    <span className="note"> · missing: it is no longer there, so every tab leaves it out</span>
-                  </li>
-                ),
-              )}
-              {p.hidden > 0 && <li className="note">{count(p.hidden, "private workflow", "private workflows")}</li>}
-            </ul>
-            {p.members.some((m) => m.state === "found" && !m.drawn) && (
-              <p className="after">
-                A workflow that is invalid is not drawn, and is left out of the map, who waits and where it runs. A
-                drawing with errors is drawn, its errors red. <a href={`${p.address}/checks`}>See Checks.</a>
-              </p>
-            )}
-          </section>
+          <Members {...p} />
         </aside>
       </div>
     </article>
   );
 }
 
-// The tab shown.
-function Panel(p: SystemViewProps) {
+// "Workflows" and how many: each member the viewer may see, linked by its
+// title, and how many are private to them.
+function Members(p: SystemViewProps) {
+  return (
+    <section className="side">
+      <h2>
+        Workflows <span className="tab-count">{p.members.length + p.hidden}</span>
+      </h2>
+      <ul className="forks members">
+        {p.members.map((m) =>
+          m.state === "found" ? (
+            <li key={`${m.owner}/${m.slug}`}>
+              <Link href={`/${m.owner}/${m.slug}`}>{m.title}</Link>
+              <span className="note">
+                {` · ${m.owner}/${m.slug}`}
+                {m.visibility === "private" ? " · private" : ""}
+                {m.drawn ? "" : " · not drawn"}
+              </span>
+            </li>
+          ) : (
+            <li key={`${m.owner}/${m.slug}`}>
+              {`${m.owner}/${m.slug}`}
+              <span className="note"> · missing: it is no longer there, so every tab leaves it out</span>
+            </li>
+          ),
+        )}
+        {p.hidden > 0 && <li className="note">{count(p.hidden, "private workflow", "private workflows")}</li>}
+      </ul>
+      {p.members.some((m) => m.state === "found" && !m.drawn) && (
+        <p className="after">
+          A workflow that is invalid is not drawn, and is left out of the map, who waits and where it runs. A drawing
+          with errors is drawn, its errors red. <a href={`${p.address}/checks`}>See Checks.</a>
+        </p>
+      )}
+    </section>
+  );
+}
+
+// The tab shown. The map holds `children`, its Info panel, over the drawing.
+function Panel({ children, ...p }: SystemViewProps & { children?: ReactNode }) {
   const { panel } = p;
   const label = `${p.title}, ${TAB[p.tab].toLowerCase()}`;
   if (panel.tab === "checks" && p.checks.length === 0)
@@ -163,15 +215,16 @@ function Panel(p: SystemViewProps) {
     );
   if (panel.error)
     return (
-      <div className="figure pf-panel" role="tabpanel" aria-label={label}>
+      <div className={`figure pf-panel${panel.tab === "map" ? " wf-stage" : ""}`} role="tabpanel" aria-label={label}>
         <p className="cannot-draw">
           {notTogether(panel.error)} <a href={`${p.address}/checks`}>See Checks.</a>
         </p>
+        {children}
       </div>
     );
   if (panel.tab === "map")
     return (
-      <figure className="figure" role="tabpanel" aria-label={label}>
+      <figure className="figure wf-stage" role="tabpanel" aria-label={label}>
         {!panel.drawing ? (
           <NoneDrawn />
         ) : "undrawn" in panel.drawing ? (
@@ -179,6 +232,7 @@ function Panel(p: SystemViewProps) {
         ) : (
           <Drawing drawings={panel.drawing} hrefs={panel.hrefs} links={panel.links} />
         )}
+        {children}
       </figure>
     );
   if (panel.tab === "who-waits")

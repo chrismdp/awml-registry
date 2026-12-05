@@ -163,11 +163,12 @@ html:has(.flow-note-dialog[open]) { overflow: hidden; }
 .flow-note-box p:not(.flow-note-on) { margin: 0; font-size: 16px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .flow-note-box p + p { margin-top: 10px; }
 
-/* The switch and zoom: pills in the drawing's corners, as the page's tabs are.
-   They need the page's scripts, so a browser without them doesn't show them. */
+/* The switches, at the top right, as the page's tabs are, and the map
+   controls, one white pill at the bottom left (#135): zoom out, 100%, zoom in
+   and fit. They need the page's scripts, so a browser without them doesn't show them. */
 .flow-controls { position: absolute; z-index: 5; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: calc(100% - 24px); font-family: var(--sans); }
 .flow-switches { top: 12px; right: 12px; }
-.flow-zoom-controls { bottom: 12px; right: 12px; }
+.flow-zoom-controls { bottom: 12px; left: 12px; }
 @media (scripting: none) { .flow-controls { display: none; } }
 .flow-pills { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--paper); box-shadow: 0 0 0 1px rgba(22, 23, 27, 0.08), 0 1px 3px rgba(22, 23, 27, 0.06); }
 .flow-pills button, .flow-toggle {
@@ -179,12 +180,14 @@ html:has(.flow-note-dialog[open]) { overflow: hidden; }
 .flow-toggle::before { content: ""; width: 28px; height: 16px; border-radius: 999px; background: var(--edge) radial-gradient(circle at 8px 8px, var(--paper) 5px, transparent 5.5px); }
 .flow-toggle[aria-pressed="true"]::before { background: var(--ink) radial-gradient(circle at 20px 8px, var(--paper) 5px, transparent 5.5px); }
 .flow-toggle[aria-pressed="true"] { color: var(--ink); }
-.flow-zoom button { min-width: 36px; padding: 6px 10px; }
+.flow-zoom { align-items: center; }
+.flow-zoom button { min-width: 36px; padding: 6px 10px; display: inline-flex; align-items: center; justify-content: center; }
+.flow-zoom-rule { width: 1px; height: 22px; margin: 0 2px; background: var(--rule); }
 .flow-pills button:focus-visible, .flow-toggle:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 600px) {
   .flow-controls { gap: 6px; }
   .flow-switches { top: 10px; right: 10px; }
-  .flow-zoom-controls { bottom: 10px; right: 10px; }
+  .flow-zoom-controls { bottom: 10px; left: 10px; }
   .flow-pills button, .flow-toggle { font-size: 13px; padding: 6px 11px; }
 }
 
@@ -195,7 +198,7 @@ html:has(.flow-note-dialog[open]) { overflow: hidden; }
 .flow-frame.compact .flow-static { inset: 52px 12px 52px 12px; width: calc(100% - 24px); height: calc(100% - 104px); }
 .flow-frame.compact .flow-controls { gap: 6px; }
 .flow-frame.compact .flow-switches { top: 8px; right: 8px; }
-.flow-frame.compact .flow-zoom-controls { bottom: 8px; right: 8px; }
+.flow-frame.compact .flow-zoom-controls { bottom: 8px; left: 8px; }
 .flow-frame.compact .flow-pills button { min-height: 30px; padding: 4px 11px; font-size: 13px; }
 .flow-frame.compact .flow-zoom button { min-width: 32px; padding: 4px 8px; }
 .flow-frame.compact .flow-toggle { min-height: 36px; padding: 4px 12px 4px 10px; font-size: 13px; }

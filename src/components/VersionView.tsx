@@ -1,4 +1,5 @@
 import Link from "next/link";
+import MarkdownIt from "markdown-it";
 import type { Summary } from "@/engine";
 import { mcpUrl } from "@/server/http";
 import type { PageView } from "@/server/page";
@@ -13,6 +14,8 @@ import { Checks, ChecksMark, ConvertNotes, mistakeMessages, mistakesIn, type Che
 import { ConvertedNote } from "./ConvertedNote";
 import { CopyButton } from "./CopyButton";
 import { ForkForm } from "./ForkForm";
+import { HashPanel, PanelButton } from "./HashPanel";
+import { PageBar } from "./PageBar";
 import { Versions, type ListedVersion } from "./VersionList";
 import { Drawing } from "./Drawing";
 import { Placed, WhereItCanRun } from "./WhereItCanRun";
@@ -24,6 +27,8 @@ export type VersionViewProps = {
   owner: string;
   slug: string;
   title: string;
+  // The file's `description`, Markdown, as the engine reads the file, or "".
+  description: string;
   visibility: "public" | "private";
   number: number;
   // Whether this workflow is a fork, and of which version, when the viewer
@@ -110,11 +115,12 @@ const TAB: Record<PageView, string> = {
   checks: "Checks",
 };
 
+// Markdown as HTML, with any raw HTML in it shown as text, not run.
+const markdown = new MarkdownIt("default", { html: false });
+
 export function VersionView(p: VersionViewProps) {
   const base = `/${p.owner}/${p.slug}`;
   const latest = p.versions[0]?.number ?? p.number;
-  const s = p.summary;
-  const { publishingLabels } = names(s);
   const tabs: PageView[] = [...p.views, "fit", "yaml", "checks"];
   const fitting = p.fit && "fits" in p.fit ? p.fit.fits : 0;
   // Moving between the tabs is a client navigation that keeps the scroll
@@ -130,60 +136,68 @@ export function VersionView(p: VersionViewProps) {
       ))}
     </div>
   );
+  // Only the views that draw have the drawing that the Info panel floats over (#135).
+  const drawn = p.shown === "security" || p.shown === "platform";
   return (
-    <article>
-      <section className="wf-head">
-        <div>
-          <p className="crumb">
-            <Link href={`/${p.owner}`}>{p.owner}</Link> / {p.slug}
+    <article className="wf-full">
+      <PageBar
+        owner={
+          <>
+            <Link href={`/${p.owner}`}>{p.owner}</Link> /
+          </>
+        }
+        title={p.title}
+        checks={p.checks}
+        meta={
+          <>
+            {p.visibility === "public" ? "Public" : "Private"} ·{" "}
+            <Versions
+              versions={p.versions}
+              number={p.number}
+              href={(n) => `${n === latest ? base : `${base}/v/${n}`}${p.tab}`}
+            />
+          </>
+        }
+        tabs={tablist}
+        info={drawn}
+      >
+        <PanelButton name="change" className="button wf-bar-change">
+          Change
+        </PanelButton>
+        {p.fork &&
+          ("owners" in p.fork ? (
+            <ForkForm action={fork} from={`${p.owner}/${p.slug}`} version={p.number} slug={p.slug} owners={p.fork.owners} />
+          ) : (
+            <a className="button outline fork-link" href={p.fork.signIn}>
+              Fork
+            </a>
+          ))}
+      </PageBar>
+      <HashPanel name="change" heading="Change it">
+        <section className="change">
+          <p>
+            Every change is checked, then saved as version {latest + 1}. Version {latest} stays as it is.
           </p>
-          <h1>{p.title}</h1>
-          <div className="meta">
-            <div className="note">
-              {p.visibility === "public" ? "Public" : "Private"} ·{" "}
-              <Versions
-                versions={p.versions}
-                number={p.number}
-                href={(n) => `${n === latest ? base : `${base}/v/${n}`}${p.tab}`}
-              />
-            </div>
-            {p.fork &&
-              ("owners" in p.fork ? (
-                <ForkForm
-                  action={fork}
-                  from={`${p.owner}/${p.slug}`}
-                  version={p.number}
-                  slug={p.slug}
-                  owners={p.fork.owners}
-                />
-              ) : (
-                <a className="button outline fork-link" href={p.fork.signIn}>
-                  Fork
-                </a>
-              ))}
-          </div>
-          {p.forked && (
-            <p className="forked-from">
-              {p.forkedFrom ? (
-                <>
-                  Forked from{" "}
-                  <Link href={`/${p.forkedFrom.owner}/${p.forkedFrom.slug}/v/${p.forkedFrom.number}`}>
-                    {`${p.forkedFrom.owner}/${p.forkedFrom.slug}`}
-                  </Link>
-                  {`, version ${p.forkedFrom.number}`}
-                </>
-              ) : (
-                "Forked from another workflow"
-              )}
+          <section className="own-ai">
+            <h3>Ask your own AI</h3>
+            <p>
+              Connect Claude or ChatGPT to the registry and tell it what to change. It runs on your account, not ours.
             </p>
-          )}
-        </div>
-      </section>
+            <pre>{mcpUrl()}</pre>
+          </section>
+          <section>
+            <h3>Push from your machine</h3>
+            <pre>
+              awml push {p.owner}/{p.slug} workflow.yaml
+              {p.visibility === "private" ? " --private" : ""}
+            </pre>
+          </section>
+        </section>
+      </HashPanel>
 
       {p.shown === "fit" && p.fit ? (
         <div className="wf-body">
           <main>
-            {tablist}
             <WhereItCanRun fit={p.fit} title={p.title} checks={`${p.address}/checks`} />
           </main>
           <aside>
@@ -206,12 +220,10 @@ export function VersionView(p: VersionViewProps) {
         </div>
       ) : p.shown === "checks" ? (
         <div className="full">
-          {tablist}
           <Checks title={p.title} files={p.checks} refs={p.refs} />
         </div>
       ) : p.shown === "yaml" ? (
         <div className="full yaml">
-          {tablist}
           <div className="files" role="tabpanel" aria-label={`${p.title}, yaml`}>
             {p.files.map((f) => (
               <section key={f.name}>
@@ -234,174 +246,175 @@ export function VersionView(p: VersionViewProps) {
           </div>
         </div>
       ) : (
-        <div className="wf-body">
-          <main>
-            {tablist}
-            {p.shown === "platform" && <Implementations implementations={p.implementations} />}
-            <figure className="figure" role="tabpanel" aria-label={`${p.title}, ${TAB[p.shown].toLowerCase()}`}>
-              {p.nowhere ? (
-                <p className="cannot-draw">This workflow doesn&apos;t say where it runs yet.</p>
-              ) : p.drawing && "undrawn" in p.drawing ? (
-                <p className="cannot-draw">{undrawnText(p.drawing, "workflow")}</p>
-              ) : p.drawing ? (
-                <>
-                  {p.drawnErrors > 0 && (
-                    <p className="drawn-errors">
-                      {p.drawnFrom}.yaml has {count(p.drawnErrors, "error", "errors")}, drawn in red.{" "}
-                      <a href={`${p.address}/checks`}>See Checks.</a>
-                    </p>
-                  )}
-                  <Drawing drawings={p.drawing} links={p.links} />
-                </>
-              ) : (
-                <CannotDraw file={p.checks.find((f) => f.name === p.drawnFrom)!} checks={`${p.address}/checks`} />
-              )}
-            </figure>
-          </main>
-
-          <aside>
-            <section className="side">
-              <h2>Who decides</h2>
-              <Deciders summary={s} />
-            </section>
-
-            <section className="side">
-              <h2>Outside actions</h2>
-              <dl className="tiers">
-                <div>
-                  <dt>Allow</dt>
-                  <dd>{s.outsideActions.allow}</dd>
-                </div>
-                <div>
-                  <dt>Ask</dt>
-                  <dd>{s.outsideActions.ask}</dd>
-                </div>
-                <div>
-                  <dt>Block</dt>
-                  <dd>{s.outsideActions.block}</dd>
-                </div>
-              </dl>
-            </section>
-
-            {publishingLabels.length > 0 && (
-              <section className="side">
-                <h2>Leaves its scope</h2>
-                <ul className="leaves">
-                  {publishingLabels.map((l, i) => (
-                    <li key={i}>{l}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <section id="change" className="change">
-              <div>
-                <h2>Change it</h2>
-                <p>
-                  Every change is checked, then saved as version {latest + 1}. Version {latest} stays as it is.
-                </p>
-              </div>
-              <section className="own-ai">
-                <h3>Ask your own AI</h3>
-                <p>
-                  Connect Claude or ChatGPT to the registry and tell it what to change. It runs on your account, not
-                  ours.
-                </p>
-                <pre>{mcpUrl()}</pre>
-              </section>
-              <section>
-                <h3>Push from your machine</h3>
-                <pre>
-                  awml push {p.owner}/{p.slug} workflow.yaml
-                  {p.visibility === "private" ? " --private" : ""}
-                </pre>
-              </section>
-            </section>
-
-            <section className="side">
-              <h2>Everything in it</h2>
-              <dl className="counts">
-                {(
-                  [
-                    ["Triggers", s.triggers],
-                    ["Reviews", s.reviews],
-                    ["Notes", s.contexts],
-                    ["Connectors", s.connectors],
-                    ["Surfaces", s.surfaces],
-                    ["Scopes", s.scopes],
-                  ] as const
-                ).map(([label, n]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{n}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-
-            {p.systems.length > 0 && (
-              <section className="side">
-                <h2>
-                  Systems <span className="tab-count">{p.systems.length}</span>
-                </h2>
-                <ul className="forks">
-                  {p.systems.map((s) => (
-                    <li key={`${s.owner}/${s.slug}`}>
-                      In <Link href={`/${s.owner}/systems/${s.slug}`}>{s.title}</Link>
-                      <span className="note">
-                        {` · ${s.owner}/systems/${s.slug}`}
-                        {s.visibility === "private" ? " · private" : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {p.referredBy.length > 0 && (
-              <section className="side">
-                <h2>
-                  Referred to by <span className="tab-count">{p.referredBy.length}</span>
-                </h2>
-                <ul className="forks">
-                  {p.referredBy.map((r) => (
-                    <li key={`${r.owner}/${r.slug}`}>
-                      <Link href={`/${r.owner}/${r.slug}`}>{`${r.owner}/${r.slug}`}</Link>
-                      <span className="note">
-                        {` · ${r.parts.join(", ")}`}
-                        {r.visibility === "private" ? " · private" : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {p.forks.total > 0 && (
-              <section className="side">
-                <h2>
-                  Forks <span className="tab-count">{p.forks.total}</span>
-                </h2>
-                <ul className="forks">
-                  {p.forks.forks.map((f) => (
-                    <li key={`${f.owner}/${f.slug}`}>
-                      <Link href={`/${f.owner}/${f.slug}`}>{`${f.owner}/${f.slug}`}</Link>
-                      <span className="note">
-                        {` · from version ${f.number}`}
-                        {f.visibility === "private" ? " · private" : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {p.forks.total > p.forks.forks.length && (
-                  <p className="after">The newest {p.forks.forks.length} are shown.</p>
+        <div className="wf-stage-wrap">
+          {p.shown === "platform" && <Implementations implementations={p.implementations} />}
+          <figure className="figure wf-stage" role="tabpanel" aria-label={`${p.title}, ${TAB[p.shown].toLowerCase()}`}>
+            {p.nowhere ? (
+              <p className="cannot-draw">This workflow doesn&apos;t say where it runs yet.</p>
+            ) : p.drawing && "undrawn" in p.drawing ? (
+              <p className="cannot-draw">{undrawnText(p.drawing, "workflow")}</p>
+            ) : p.drawing ? (
+              <>
+                {p.drawnErrors > 0 && (
+                  <p className="drawn-errors">
+                    {p.drawnFrom}.yaml has {count(p.drawnErrors, "error", "errors")}, drawn in red.{" "}
+                    <a href={`${p.address}/checks`}>See Checks.</a>
+                  </p>
                 )}
-              </section>
+                <Drawing drawings={p.drawing} links={p.links} />
+              </>
+            ) : (
+              <CannotDraw file={p.checks.find((f) => f.name === p.drawnFrom)!} checks={`${p.address}/checks`} />
             )}
-          </aside>
+            <HashPanel name="info" heading="About this workflow">
+              <About {...p} />
+            </HashPanel>
+          </figure>
         </div>
       )}
     </article>
+  );
+}
+
+// What the Info panel holds (#135), what the side panel beside the drawing
+// held: where it was forked from, its description, who decides, its outside
+// actions, what leaves its scope, everything in it, then the systems it is in,
+// the workflows that refer to it and its forks.
+function About(p: VersionViewProps) {
+  const s = p.summary;
+  const { publishingLabels } = names(s);
+  return (
+    <>
+      {p.forked && (
+        <p className="forked-from">
+          {p.forkedFrom ? (
+            <>
+              Forked from{" "}
+              <Link href={`/${p.forkedFrom.owner}/${p.forkedFrom.slug}/v/${p.forkedFrom.number}`}>
+                {`${p.forkedFrom.owner}/${p.forkedFrom.slug}`}
+              </Link>
+              {`, version ${p.forkedFrom.number}`}
+            </>
+          ) : (
+            "Forked from another workflow"
+          )}
+        </p>
+      )}
+      {p.description && <div className="sys-description" dangerouslySetInnerHTML={{ __html: markdown.render(p.description) }} />}
+
+      <section className="side">
+        <h2>Who decides</h2>
+        <Deciders summary={s} />
+      </section>
+
+      <section className="side">
+        <h2>Outside actions</h2>
+        <dl className="tiers">
+          <div>
+            <dt>Allow</dt>
+            <dd>{s.outsideActions.allow}</dd>
+          </div>
+          <div>
+            <dt>Ask</dt>
+            <dd>{s.outsideActions.ask}</dd>
+          </div>
+          <div>
+            <dt>Block</dt>
+            <dd>{s.outsideActions.block}</dd>
+          </div>
+        </dl>
+      </section>
+
+      {publishingLabels.length > 0 && (
+        <section className="side">
+          <h2>Leaves its scope</h2>
+          <ul className="leaves">
+            {publishingLabels.map((l, i) => (
+              <li key={i}>{l}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="side">
+        <h2>Everything in it</h2>
+        <dl className="counts">
+          {(
+            [
+              ["Triggers", s.triggers],
+              ["Reviews", s.reviews],
+              ["Notes", s.contexts],
+              ["Connectors", s.connectors],
+              ["Surfaces", s.surfaces],
+              ["Scopes", s.scopes],
+            ] as const
+          ).map(([label, n]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{n}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {p.systems.length > 0 && (
+        <section className="side">
+          <h2>
+            Systems <span className="tab-count">{p.systems.length}</span>
+          </h2>
+          <ul className="forks">
+            {p.systems.map((s) => (
+              <li key={`${s.owner}/${s.slug}`}>
+                In <Link href={`/${s.owner}/systems/${s.slug}`}>{s.title}</Link>
+                <span className="note">
+                  {` · ${s.owner}/systems/${s.slug}`}
+                  {s.visibility === "private" ? " · private" : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {p.referredBy.length > 0 && (
+        <section className="side">
+          <h2>
+            Referred to by <span className="tab-count">{p.referredBy.length}</span>
+          </h2>
+          <ul className="forks">
+            {p.referredBy.map((r) => (
+              <li key={`${r.owner}/${r.slug}`}>
+                <Link href={`/${r.owner}/${r.slug}`}>{`${r.owner}/${r.slug}`}</Link>
+                <span className="note">
+                  {` · ${r.parts.join(", ")}`}
+                  {r.visibility === "private" ? " · private" : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {p.forks.total > 0 && (
+        <section className="side">
+          <h2>
+            Forks <span className="tab-count">{p.forks.total}</span>
+          </h2>
+          <ul className="forks">
+            {p.forks.forks.map((f) => (
+              <li key={`${f.owner}/${f.slug}`}>
+                <Link href={`/${f.owner}/${f.slug}`}>{`${f.owner}/${f.slug}`}</Link>
+                <span className="note">
+                  {` · from version ${f.number}`}
+                  {f.visibility === "private" ? " · private" : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {p.forks.total > p.forks.forks.length && <p className="after">The newest {p.forks.forks.length} are shown.</p>}
+        </section>
+      )}
+    </>
   );
 }
 

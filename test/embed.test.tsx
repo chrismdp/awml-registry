@@ -3,6 +3,8 @@
 // link to its page in the corner, every link opening a new tab. An embed reads no session or
 // cookie, so it shows what someone signed out sees, and a private item is a 404 to everyone.
 // Which addresses may be framed by another site is in test/frame-headers.test.ts.
+import fs from "node:fs";
+import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import WorkflowEmbed from "@/app/[owner]/[slug]/embed/page";
@@ -147,6 +149,31 @@ describe("a workflow's embed", () => {
     expect(old).toMatchObject({ status: 308, location: "/ana-new/dinners/embed?view=platform&flow=1" });
     const version = await embedded(VersionEmbed, { owner: "ana", slug: "dinners", n: "1" });
     expect(version).toMatchObject({ status: 308, location: "/ana-new/dinners/v/1/embed" });
+  });
+});
+
+describe("an embed's corner link", () => {
+  it("stops short of the map controls' pill at its widest, so it never covers Fit", () => {
+    const px = (source: string, rule: RegExp) => Number(rule.exec(source)?.[1]);
+    const flowCss = fs.readFileSync(path.join(__dirname, "../src/components/flow/flow.css"), "utf8");
+    const embedCss = fs.readFileSync(path.join(__dirname, "../src/components/embed.css"), "utf8");
+    // The compact pill, from the left: its inset, its padding, then −, 100%, +, the rule and Fit,
+    // with a gap between each. A button is its content and its padding, at least its min-width:
+    // − and + are narrower than that, 100% is about 32px at 13px and Fit's icon is 18px.
+    const inset = px(flowCss, /\.flow-frame\.compact \.flow-zoom-controls \{ bottom: \d+px; left: (\d+)px; \}/);
+    const padding = px(flowCss, /\.flow-pills \{[^}]*padding: (\d+)px;/);
+    const gap = px(flowCss, /\.flow-pills \{[^}]*gap: (\d+)px;/);
+    const minWidth = px(flowCss, /\.flow-frame\.compact \.flow-zoom button \{ min-width: (\d+)px;/);
+    const across = px(flowCss, /\.flow-frame\.compact \.flow-zoom button \{[^}]*padding: \d+px (\d+)px;/) * 2;
+    const rule = px(flowCss, /\.flow-zoom-rule \{ width: (\d+)px;/) + px(flowCss, /\.flow-zoom-rule \{[^}]*margin: 0 (\d+)px;/) * 2;
+    const buttons = [0, 32, 0, 18].map((content) => Math.max(minWidth, content + across));
+    const pillEnd = inset + padding * 2 + buttons.reduce((a, b) => a + b) + rule + gap * 4;
+    // The link sits 8px in from the right, at most the frame's width less its reserve, so its
+    // left edge is never nearer the left than the reserve less 8px.
+    const right = px(embedCss, /\.embed-corner \{[^}]*right: (\d+)px;/);
+    const reserve = px(embedCss, /\.embed-corner \{[^}]*max-width: calc\(100% - (\d+)px\);/);
+    expect(pillEnd).toBeGreaterThan(150);
+    expect(reserve - right).toBeGreaterThanOrEqual(pillEnd + 8);
   });
 });
 

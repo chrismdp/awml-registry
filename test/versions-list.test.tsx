@@ -30,9 +30,11 @@ const text = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-// The page's header, and the column beside its content.
-const headOf = (html: string) => html.split('<section class="wf-head">')[1].split("</section>")[0];
-const asideOf = (html: string) => /<aside>([^]*?)<\/aside>/.exec(html)?.[1] ?? "";
+// The page's header, a workflow's bar (#135) or a platform's, and the column beside its content,
+// or a workflow's Info panel, which holds what that column did.
+const headOf = (html: string) =>
+  (/<header class="wf-bar">([^]*?)<\/header>/.exec(html) ?? /<section class="wf-head">([^]*?)<\/section>/.exec(html))![1];
+const asideOf = (html: string) => /<aside(?: id="info-panel"[^>]*)?>([^]*?)<\/aside>/.exec(html)?.[1] ?? "";
 
 // Each line of the Versions list in the header, as text, and the list's markup.
 const versionsOf = (html: string) => {
@@ -184,8 +186,10 @@ describe("the versions in a workflow's header", () => {
     });
     expect(res.status).toBe(201);
     const head = headOf((await renderPage(WorkflowPage, { owner: ana.username, slug: "dinners" })).html);
-    expect(text(head)).toMatch(/Public · Version 1 of 1 Fork$/);
-    expect(head).not.toMatch(/<details|<button|<dialog|class="versions"/);
+    // The bar's visibility and version (#135), beside which are its own buttons.
+    const meta = /<span class="wf-bar-meta">([^]*?)<\/span>/.exec(head)![1];
+    expect(text(meta)).toBe("Public · Version 1 of 1");
+    expect(meta).not.toMatch(/<details|<button|<dialog|class="versions"/);
   });
 });
 
