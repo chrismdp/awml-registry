@@ -102,5 +102,17 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 export const jumpMotion = (reduced: boolean): { duration: number; ease?: (t: number) => number } =>
   reduced ? { duration: 0 } : { duration: JUMP.duration, ease: easeOut };
 
-// The jumps Back walks back, with `stop` the latest, keeping the last few.
-export const jumped = (history: Stop[], stop: Stop) => [...history, stop].slice(-JUMP.history);
+// The jumps Back walks back, the latest last, made on the drawing shown. Flow
+// only and Descriptions show another layout, whose parts sit elsewhere or
+// aren't drawn, so a switch forgets them, and a switch back doesn't bring them back.
+export type History = { drawing: Drawing; stops: Stop[] };
+export const historyOf = (h: History, drawing: Drawing): History => (h.drawing === drawing ? h : { drawing, stops: [] });
+
+// The history with `stop` the latest, keeping the last few.
+export const jumped = (h: History, stop: Stop): History => ({ ...h, stops: [...h.stops, stop].slice(-JUMP.history) });
+
+// Where Back goes, the latest jump's start, if any, and the history without it.
+export const wentBack = (h: History): { to?: Stop; history: History } => {
+  const to = h.stops.at(-1);
+  return to ? { to, history: { ...h, stops: h.stops.slice(0, -1) } } : { history: h };
+};

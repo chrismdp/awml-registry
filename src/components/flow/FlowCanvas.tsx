@@ -266,6 +266,7 @@ function Canvas(p: FlowCanvasProps) {
         const frame = frameOf();
         if (!frame) return;
         fitted.current = false;
+        opening.current = "done";
         landOn(stop.lit, stop.view, { flow, frame, light, preview: setPreview, reduced: reducedMotion() });
       },
     });

@@ -6,7 +6,7 @@ import type { PartLink } from "@/server/part-links";
 import type { Drawings, Note, Rect } from "./flow/drawing";
 import type { FlowApi, FlowCanvasProps } from "./flow/FlowCanvas";
 import { Arrowheads } from "./flow/Graphic";
-import { jumped, nameOf, type Stop } from "./flow/jumps";
+import { historyOf, jumped, nameOf, wentBack, type History, type Stop } from "./flow/jumps";
 import { StaticDrawing } from "./flow/StaticDrawing";
 import { destination, followOf, followsOnKey, hrefOf, partInHash } from "./links";
 import { PartMenu } from "./PartLinks";
@@ -58,12 +58,15 @@ export function Drawing({
   const [note, setNote] = useState<{ title: string; notes: Note[] }>();
   const [menu, setMenu] = useState<{ link: PartLink; node: Box }>();
   const [target, setTarget] = useState<string>();
-  // Where each jump along a line started, the latest last, for Back (#137).
-  const [history, setHistory] = useState<Stop[]>([]);
   const api = useRef<FlowApi>(undefined);
   // The Descriptions switch shows the layouts with every description open (#114).
   const layouts = described && drawings.open ? drawings.open : drawings;
   const drawing = flowOnly ? layouts.flow : layouts.full;
+  // Where each jump along a line started, for Back (#137), forgotten when a
+  // switch shows another layout.
+  const [jumps, setJumps] = useState<History>({ drawing, stops: [] });
+  const history = historyOf(jumps, drawing);
+  if (history !== jumps) setJumps(history);
 
   // Once React Flow has loaded, it starts just where the server's SVG shows
   // the drawing, whichever drawing the switch shows by then.
@@ -102,13 +105,14 @@ export function Drawing({
   const onReady = useCallback(() => setLive(true), []);
   const onApi = useCallback((a: FlowApi) => (api.current = a), []);
   const onNote = useCallback((title: string, notes: Note[]) => setNote({ title, notes }), []);
-  const onJump = useCallback((from: Stop) => setHistory((h) => jumped(h, from)), []);
+  const onJump = useCallback((from: Stop) => setJumps((h) => jumped(h, from)), []);
   // Goes back to where the latest jump started, and forgets it.
-  const latest = history.at(-1);
+  const latest = history.stops.at(-1);
   function back() {
-    if (!latest) return;
-    setHistory(history.slice(0, -1));
-    api.current?.back(latest);
+    const { to, history: rest } = wentBack(history);
+    if (!to) return;
+    setJumps(rest);
+    api.current?.back(to);
   }
 
   // Follows a linked part or a workflow's box: to its one page, here or in a

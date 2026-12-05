@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BackControl } from "@/components/Drawing";
 import { connections, type Drawing, type Rect } from "@/components/flow/drawing";
 import { bareLines, EDGE_TYPES, JumpPreviewCard, landOn, linesOf, litLines, litNodes, litOf, NODE_TYPES, nodesOf, withJumps, type Lights } from "@/components/flow/FlowCanvas";
-import { arrowAngle, buttonAt, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "@/components/flow/jumps";
+import { arrowAngle, buttonAt, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, type History, type Jump, type Stop } from "@/components/flow/jumps";
 import { atServer } from "@/components/flow/physics";
 import { notesBy } from "@/components/flow/StaticDrawing";
 import { layOut } from "@/server/drawing";
@@ -374,16 +374,29 @@ describe("Back", () => {
     expect(css).toContain(".flow-pills .flow-back-button:not(:disabled) { background: #eef0f3; color: var(--ink); }");
   });
 
-  it("walks back over several jumps, each to the view and the part lit before it, keeping a short history", () => {
-    let h: Stop[] = [];
+  it("walks back over several jumps, each to the view and the part lit before it, keeping a short history", async () => {
+    const { full } = await laid();
+    let h: History = { drawing: full, stops: [] };
     h = jumped(h, stop("a"));
     h = jumped(h, stop("bb"));
-    expect(h.at(-1)).toEqual(stop("bb"));
-    h = h.slice(0, -1);
-    expect(h.at(-1)).toEqual(stop("a"));
+    let back = wentBack(h);
+    expect(back.to).toEqual(stop("bb"));
+    back = wentBack(back.history);
+    expect(back.to).toEqual(stop("a"));
+    expect(wentBack(back.history)).toEqual({ history: { drawing: full, stops: [] } });
     for (let i = 0; i < 30; i++) h = jumped(h, stop("x".repeat(i + 1)));
-    expect(h).toHaveLength(JUMP.history);
-    expect(h.at(-1)).toEqual(stop("x".repeat(30)));
+    expect(h.stops).toHaveLength(JUMP.history);
+    expect(wentBack(h).to).toEqual(stop("x".repeat(30)));
+  });
+
+  it("forgets the jumps when Flow only or Descriptions shows another layout, whose parts sit elsewhere, and when it switches back", async () => {
+    const drawings = laidOut(await layOut(dinners));
+    const h = jumped({ drawing: drawings.full, stops: [] }, stop("list"));
+    expect(historyOf(h, drawings.full)).toBe(h);
+    const flowOnly = historyOf(h, drawings.flow);
+    expect(flowOnly).toEqual({ drawing: drawings.flow, stops: [] });
+    expect(wentBack(flowOnly).to).toBeUndefined();
+    expect(historyOf(flowOnly, drawings.full).stops).toEqual([]);
   });
 
   it("lands as a jump does, so going back from a jump button, gone once its part is lit no longer, leaves no preview and keeps the focus in the frame", () => {
