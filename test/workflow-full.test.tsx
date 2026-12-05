@@ -273,12 +273,13 @@ describe("a system's map, filling the screen (#135)", () => {
 });
 
 describe("a drawing's map controls (#135)", () => {
-  it("sit together in one pill at the frame's bottom left: zoom out, 100%, zoom in, and fit the whole drawing", async () => {
+  it("sit together in one pill at the frame's bottom left: Back (#137), zoom out, 100%, zoom in, and fit the whole drawing", async () => {
     const ana = await person("ana");
     await pushed(ana.username, "dinners", ana, dinners);
     const { html } = await renderPage(WorkflowPage, { owner: ana.username, slug: "dinners" });
     const pill = /<div class="flow-pills flow-zoom" role="group" aria-label="Map controls">([^]*?)<\/div>/.exec(html)?.[1] ?? "";
     expect([...pill.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1])).toEqual([
+      "Back, nothing to go back to",
       "Zoom out",
       "Show at 100%",
       "Zoom in",

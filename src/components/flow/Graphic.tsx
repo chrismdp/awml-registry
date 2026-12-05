@@ -198,15 +198,16 @@ export function Arrowheads({ id }: { id: string }) {
 // standing rule, red for one that breaks a rule, and a cross at the end of a
 // read the design refuses. Untrusted text (#83) makes it thick orange where it
 // carries the text, thick green out of what stopped it, and thick red the
-// whole way to an outside action nothing stops.
-export function LineGraphic({ id, line, d }: { id: string; line: DrawnLine; d: string }) {
+// whole way to an outside action nothing stops. Only React Flow draws an end
+// `bare`, with no arrowhead, while a jump along it is previewed (#137).
+export function LineGraphic({ id, line, d, bare }: { id: string; line: DrawnLine; d: string; bare?: "start" | "end" }) {
   const arrow = `url(#${arrowOf(id, line)})`;
   return (
     <path
       className={`flow-line ${line.style}${line.broken ? " broken" : ""}${line.untrusted ? ` ${line.untrusted}` : ""}`}
       d={d}
-      markerEnd={line.refused ? `url(#${id}-cross)` : line.arrowEnd ? arrow : undefined}
-      markerStart={line.arrowStart ? arrow : undefined}
+      markerEnd={bare === "end" ? undefined : line.refused ? `url(#${id}-cross)` : line.arrowEnd ? arrow : undefined}
+      markerStart={line.arrowStart && bare !== "start" ? arrow : undefined}
     />
   );
 }

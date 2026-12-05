@@ -11,6 +11,8 @@ import {
   useNodesInitialized,
   useNodesState,
   useReactFlow,
+  useStore,
+  useViewport,
   type Edge,
   type EdgeProps,
   type Node,
@@ -18,7 +20,7 @@ import {
   type NodeProps,
   type Viewport,
 } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { PartLink } from "@/server/part-links";
 import {
   chevronAt,
@@ -37,6 +39,8 @@ import {
   type Route,
 } from "./drawing";
 import { LabelGraphic, LineGraphic, NoteIcon, NOTE_R, PartGraphic, roundedPath, ScopeGraphic } from "./Graphic";
+import type { Inset } from "../viewport";
+import { arrowAngle, buttonsAt, JUMP, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "./jumps";
 import { startPhysics, type Body, type Physics } from "./physics";
 import { clickOf, DRAG, Gesture, hrefOf, Press, tapOf } from "../links";
 import { notesBy, wholeNotes } from "./StaticDrawing";
@@ -49,7 +53,9 @@ import { notesBy, wholeNotes } from "./StaticDrawing";
 // part overlaps out of its way (#78). Nothing dragged is kept. The part the
 // pointer is over, or the keyboard is on, or a tap lit, is lit, and everything
 // not connected to it is knocked back. A part's description opens under its
-// label from the chevron by it, growing the part where it is (#114).
+// label from the chevron by it, growing the part where it is (#114). The lit
+// part has a button where each of its lines meets it, which previews the part
+// at the line's other end and moves the camera there (#137, jumps.ts).
 
 // What the page's controls and keyboard ask of the drawing.
 export type FlowApi = {
@@ -59,7 +65,12 @@ export type FlowApi = {
   actualSize(): void;
   // A part's or box's box in the frame, for a menu beside it.
   rectOf(id: string): Rect | undefined;
+  // Goes back to where a jump started, lighting the part lit there (#137).
+  back(stop: Stop): void;
 };
+
+// What a lit part's jump buttons do: jump, and preview a jump, or stop.
+export type JumpOn = { jump: (j: Jump) => void; preview: (j: Jump | undefined) => void };
 
 type Shared = {
   id: string;
@@ -74,14 +85,18 @@ type Shared = {
   // (#114): none where the drawing shows labels only, as an embed does.
   open?: Set<string>;
   onOpen?: (id: string) => void;
+  // The lit part's jumps (#137), carried by the lit part alone.
+  jumps?: Jump[];
+  jumpOn?: JumpOn;
 };
 type PartData = Shared & { part: DrawnPart };
 type ScopeData = Shared & { scope: DrawnScope; hull?: boolean };
 type NotesData = Shared & { whole: Note[] };
 // `route`: how it runs, with its ends where they are; `along`: where its label
 // has slid to along it, as a fraction of its length; `lit`: whether it is
-// connected to the part lit.
-type LineData = { id: string; line: DrawnLine; route?: Route; along?: number; lit?: boolean };
+// connected to the part lit; `bare`: the end whose arrowhead is hidden while a
+// jump along it into the lit part is previewed (#137).
+type LineData = { id: string; line: DrawnLine; route?: Route; along?: number; lit?: boolean; bare?: "start" | "end" };
 type PartNode = Node<PartData, "part">;
 type ScopeNode = Node<ScopeData, "scope">;
 type NotesNode = Node<NotesData, "notes">;
@@ -104,7 +119,11 @@ export type FlowCanvasProps = {
   onNote: (title: string, notes: Note[]) => void;
   // A press on a linked part, or a box on a system's map, that didn't drag.
   onFollow: (id: string, e: { ctrlKey: boolean; metaKey: boolean; button?: number }) => void;
+  // A jump along a line (#137), with where it started, for Back.
+  onJump: (from: Stop) => void;
   fitOf: (box: Rect) => Viewport;
+  // The room a fitted drawing leaves at the frame's edges, which a jump fits a part in.
+  inset: Inset;
   // Whether a part's description may be opened (#114): not in an embed,
   // which shows labels only.
   descriptions: boolean;
@@ -201,6 +220,13 @@ function Canvas(p: FlowCanvasProps) {
     });
   }, [initialised, nodes.length, onReady]);
 
+  // What lights a part (litOf), and the part lit.
+  const [lit, setLit] = useState<string>();
+  const lights = useRef<Lights>({});
+  const light = useCallback((change: Lights) => setLit(litOf(Object.assign(lights.current, change))), []);
+  // The line whose jump from the part lit is previewed (#137).
+  const [preview, setPreview] = useState<string>();
+
   // Whether the reader has left the drawing fitted, so a resize fits it again.
   const fitted = useRef(true);
   const frameOf = useCallback(() => document.querySelector<HTMLElement>(`[data-flow="${p.id}"]`), [p.id]);
@@ -236,8 +262,15 @@ function Canvas(p: FlowCanvasProps) {
         const { x, y } = n.internals.positionAbsolute;
         return { x: x * v.zoom + v.x, y: y * v.zoom + v.y, width: (n.width ?? 0) * v.zoom, height: (n.height ?? 0) * v.zoom };
       },
+      back: (stop) => {
+        const frame = frameOf();
+        if (!frame) return;
+        fitted.current = false;
+        opening.current = "done";
+        landOn(stop.lit, stop.view, { flow, frame, light, preview: setPreview, reduced: reducedMotion() });
+      },
     });
-  }, [flow, onApi, fitOf, frameOf]);
+  }, [flow, onApi, fitOf, frameOf, light]);
 
   // A drawing left fitted is fitted again when its frame changes size, as the
   // server's SVG is.
@@ -324,15 +357,47 @@ function Canvas(p: FlowCanvasProps) {
   // and a second tap follows it (tapOf). What is connected to each part is
   // worked out once for a drawing, and lighting one marks only what is
   // connected to it, so React Flow redraws only those, and flow.css knocks back
-  // the rest.
+  // the rest. The part lit has a jump button on each of its lines (#137), and
+  // while one is hovered or focused, its preview shows, and a line into the
+  // lit part runs into it without its arrowhead.
   const connected = useMemo(() => connections(drawing), [drawing]);
-  const [lit, setLit] = useState<string>();
-  const lights = useRef<Lights>({});
-  const light = useCallback((change: Lights) => setLit(litOf(Object.assign(lights.current, change))), []);
   const near = lit === undefined ? undefined : connected.get(lit);
-  const shownNodes = useMemo(() => litNodes(nodes, near), [nodes, near]);
   const served = useMemo(() => servedOf(drawing), [drawing]);
-  const shownEdges = useMemo(() => litLines(routedLines(edges, nodes, drawing, served, rerouted), near), [edges, nodes, drawing, served, rerouted, near]);
+  const routed = useMemo(() => routedLines(edges, nodes, drawing, served, rerouted), [edges, nodes, drawing, served, rerouted]);
+  const jumps = useMemo(
+    () => (near && lit !== undefined ? jumpsOf(drawing, lit, new Map(routed.flatMap((e) => (e.data?.route ? [[e.id, e.data.route]] : []))), connected) : []),
+    [drawing, lit, near, routed, connected],
+  );
+  const previewing = jumps.find((j) => j.line === preview);
+  const jumpTo = useRef<(j: Jump) => void>(() => {});
+  const jumpOn = useMemo<JumpOn>(() => ({ jump: (j) => jumpTo.current(j), preview: (j) => setPreview(j?.line) }), []);
+  const shownNodes = useMemo(() => withJumps(litNodes(nodes, near), lit, jumps, jumpOn), [nodes, near, lit, jumps, jumpOn]);
+  const shownEdges = useMemo(() => bareLines(litLines(routed, near), previewing), [routed, near, previewing]);
+
+  // A jump moves the camera to the part at the other end of the line, centred
+  // at the zoom shown, or less if it wouldn't fit, and lands there (landOn).
+  // On a touch screen, which has no hover, the preview shows for a moment first.
+  useEffect(() => {
+    jumpTo.current = (j) => {
+      const { touch, tap } = gesture.current.ended();
+      if (touch && !tap) return;
+      const go = () => {
+        const n = flow.getInternalNode(j.to);
+        const frame = frameOf();
+        if (!n || !frame || lit === undefined) return;
+        const view = flow.getViewport();
+        p.onJump({ view, lit });
+        fitted.current = false;
+        opening.current = "done";
+        const box = { ...n.internals.positionAbsolute, width: n.measured.width ?? n.width ?? 0, height: n.measured.height ?? n.height ?? 0 };
+        const to = jumpView(view, box, { width: frame.clientWidth, height: frame.clientHeight }, p.inset);
+        landOn(j.to, to, { flow, frame, light, preview: setPreview, reduced: reducedMotion() });
+      };
+      if (!touch) return go();
+      setPreview(j.line);
+      setTimeout(go, JUMP.touch);
+    };
+  });
   // The part, or box that holds nothing, an element is in.
   const partAt = (el: EventTarget | null) => {
     const id = (el as Element | null)?.closest?.(".react-flow__node")?.getAttribute("data-id");
@@ -356,18 +421,19 @@ function Canvas(p: FlowCanvasProps) {
             ? "follow"
             : null;
       const t = tapOf(lights.current.tap, node.id, does !== null, touch);
-      light({ tap: t.lit });
+      light({ tap: t.lit, jump: undefined });
       if (t.follow && does === "open") onOpen?.(node.id);
       else if (t.follow) follow.current(node.id, e);
     },
     [light],
   );
-  // A tap on the background or a line puts out what a tap lit; a click on a node is onNodeClick's.
+  // A tap on the background or a line puts out what a tap lit, and a click or
+  // a tap there what a jump lit; a click on a node is onNodeClick's.
   const onClick = (e: MouseEvent) => {
     if ((e.target as Element).closest(".react-flow__node")) return;
     const { touch, tap } = gesture.current.ended();
     if (touch && !tap) return;
-    light({ tap: tapOf(lights.current.tap, undefined, false, touch).lit });
+    light({ tap: tapOf(lights.current.tap, undefined, false, touch).lit, jump: undefined });
   };
   const onAuxClick = (e: MouseEvent) => {
     const id = (e.target as Element).closest(".react-flow__node")?.getAttribute("data-id");
@@ -388,7 +454,8 @@ function Canvas(p: FlowCanvasProps) {
       onPointerCancelCapture={() => gesture.current.cancel()}
       onClick={onClick}
       onFocus={(e) => light({ focus: e.target.matches(":focus-visible") ? partAt(e.target) : undefined })}
-      onBlur={() => light({ focus: undefined })}
+      // The focus moving within the part lit, onto one of its jump buttons, leaves it lit.
+      onBlur={(e) => partAt(e.relatedTarget) !== lights.current.focus && light({ focus: undefined })}
       onNodesChange={onNodesChange}
       nodeTypes={NODE_TYPES}
       edgeTypes={EDGE_TYPES}
@@ -427,9 +494,14 @@ function Canvas(p: FlowCanvasProps) {
         setTimeout(() => press.current.reset());
         light({ drag: undefined });
       }}
-    />
+    >
+      {previewing && lit !== undefined && <JumpPreview key={previewing.line} jump={previewing} jumps={jumps} lit={lit} drawing={drawing} />}
+    </ReactFlow>
   );
 }
+
+// Whether the reader has asked for less motion, so the camera moves at once.
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 // The box round some nodes, in the drawing's coordinates, with the margin the
 // server's layout leaves round a drawing, so Fit fits it as it first showed.
@@ -548,12 +620,56 @@ export function nodesOf(d: Drawing, bodies: Body[], boxes: Map<string, Rect>, sh
 }
 
 // What lights a part: a dragged part, until it is dropped; the part a mouse is
-// over; the keyboard; and a tap on a touch screen, which has no hover.
-export type Lights = { drag?: string; hover?: string; focus?: string; tap?: string };
+// over; the keyboard; a tap on a touch screen, which has no hover; and the
+// part a jump along a line landed on, or Back went back to (#137).
+export type Lights = { drag?: string; hover?: string; focus?: string; tap?: string; jump?: string };
 
 // The part lit: the one being dragged; else the one a mouse is over; else the
-// one the keyboard is on, which only a key moves to; else the one a tap lit.
-export const litOf = (l: Lights) => l.drag ?? l.hover ?? l.focus ?? l.tap;
+// one the keyboard is on, which only a key moves to; else the one a tap lit;
+// else the one a jump landed on.
+export const litOf = (l: Lights) => l.drag ?? l.hover ?? l.focus ?? l.tap ?? l.jump;
+
+// What a jump, or Back, lands with: the camera, the frame, what lights a part,
+// what previews a jump, and whether the reader asks for less motion.
+export type Landing = {
+  flow: { setViewport: (view: Viewport, motion: ReturnType<typeof jumpMotion>) => unknown };
+  frame: HTMLElement;
+  light: (change: Lights) => void;
+  preview: (line: string | undefined) => void;
+  reduced: boolean;
+};
+
+// A jump landing on a part, or Back going back to one (#137): the camera moves
+// to `view`, and the part alone is lit, until the pointer, the keyboard or a
+// tap lights another, or a click on the background puts it out. The preview
+// shown goes, and the focus, on a button that is gone once its part is lit no
+// longer, goes to the frame, and on to the part once there, if it takes the focus.
+export function landOn(to: string, view: Viewport, { flow, frame, light, preview, reduced }: Landing) {
+  const motion = jumpMotion(reduced);
+  flow.setViewport(view, motion);
+  preview(undefined);
+  light({ hover: undefined, focus: undefined, tap: undefined, jump: to });
+  const doc = frame.ownerDocument;
+  if (!frame.contains(doc.activeElement)) return;
+  frame.focus({ preventScroll: true });
+  setTimeout(() => {
+    const part = frame.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(to)}"][tabindex="0"]`);
+    if (doc.activeElement === frame) part?.focus({ preventScroll: true });
+  }, motion.duration);
+}
+
+// The nodes with the lit part's jumps on the lit part (#137), and on no other.
+export function withJumps(nodes: FlowNode[], lit: string | undefined, jumps: Jump[], on: JumpOn): FlowNode[] {
+  if (lit === undefined || !jumps.length) return nodes;
+  return nodes.map((n) => (n.id === lit ? ({ ...n, data: { ...n.data, jumps, jumpOn: on } } as FlowNode) : n));
+}
+
+// The lines with the arrowhead of the one a previewed jump runs along into the
+// lit part hidden, so it runs cleanly into the part (#137).
+export function bareLines(edges: FlowEdge[], previewing?: Jump): FlowEdge[] {
+  if (previewing?.way !== "in") return edges;
+  return edges.map((e) => (e.id === previewing.line ? { ...e, data: { ...e.data!, bare: previewing.end } } : e));
+}
 
 // The nodes while a part is lit, `near` being what is connected to it: each
 // part connected to it marked `lit`, and each part whose note icon shows a
@@ -671,7 +787,85 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
   );
 }
 
-function PartNodeView({ data, width, height }: NodeProps<PartNode>) {
+// The lit part's jump buttons (#137), each on its line JUMP.out from the part's
+// edge, spread on a side where they crowd (buttonsAt), the same size on the screen whatever the zoom: filled for a line out
+// and outlined for a line in, its arrow the way the line runs. They are the
+// part's own, so the pointer or the focus on one keeps the part lit, and they
+// never drag it or pan. `origin` is where the part is in the drawing.
+function JumpButtons({ jumps, on, origin }: { jumps: Jump[]; on: JumpOn; origin: Point }) {
+  const zoom = useStore((s) => s.transform[2]);
+  const middles = buttonsAt(jumps, zoom);
+  return jumps.map((j) => {
+    const at = middles.get(j.line)!;
+    return (
+      <button
+        key={j.line}
+        type="button"
+        className={`flow-jump ${j.way} nodrag nopan`}
+        style={{ left: at.x - origin.x, top: at.y - origin.y, transform: `scale(${1 / zoom})` }}
+        aria-label={`${j.way === "out" ? "Jump to" : "Jump back to"} ${j.name}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          on.jump(j);
+        }}
+        onPointerEnter={(e) => e.pointerType === "mouse" && on.preview(j)}
+        onPointerLeave={() => on.preview(undefined)}
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && on.preview(j)}
+        onBlur={() => on.preview(undefined)}
+      >
+        <svg viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${arrowAngle(j)}deg)` }}>
+          <path d="M1.5 6 H10 M6.5 2.5 L10 6 L6.5 9.5" />
+        </svg>
+      </button>
+    );
+  });
+}
+
+// What a jump's preview shows (#137): the line's label alone in a pill, if it
+// has one, and a copy of the part at the other end, in its own colours, with
+// its kind and its label, or of a workflow's box on a map.
+export function JumpPreviewCard({ jump, drawing }: { jump: Jump; drawing: Drawing }) {
+  const part = drawing.parts.find((q) => q.id === jump.to);
+  const scope = part ? undefined : drawing.scopes.find((s) => s.id === jump.to);
+  const kind = part ? part.kind : "box";
+  const caption = part ? part.caption : scope?.dashed ? "Scope" : "Workflow";
+  return (
+    <>
+      {jump.label && <span className="flow-jump-pill">{jump.label}</span>}
+      <span className={`flow-jump-part flow-kind-${kind}`}>
+        {caption && <span className="flow-jump-caption">{caption}</span>}
+        <span className="flow-jump-label">{jump.name}</span>
+      </span>
+    </>
+  );
+}
+
+// A jump's preview, floating over the map by its button, kept inside it and
+// off the lit part (previewAt). It is measured once drawn, and shown once placed.
+function JumpPreview({ jump, jumps, lit, drawing }: { jump: Jump; jumps: Jump[]; lit: string; drawing: Drawing }) {
+  const view = useViewport();
+  const flow = useReactFlow();
+  const width = useStore((s) => s.width);
+  const height = useStore((s) => s.height);
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) setSize({ width: el.offsetWidth, height: el.offsetHeight });
+  }, []);
+  const b = buttonsAt(jumps, view.zoom).get(jump.line)!;
+  const n = flow.getInternalNode(lit);
+  const box = n && { ...n.internals.positionAbsolute, width: n.measured.width ?? n.width ?? 0, height: n.measured.height ?? n.height ?? 0 };
+  const part = box ? { x: box.x * view.zoom + view.x, y: box.y * view.zoom + view.y, width: box.width * view.zoom, height: box.height * view.zoom } : { x: 0, y: 0, width: 0, height: 0 };
+  const at = size && previewAt({ x: b.x * view.zoom + view.x, y: b.y * view.zoom + view.y }, size, { width, height }, jump, part);
+  return (
+    <div ref={ref} className="flow-jump-preview" aria-hidden="true" style={at ? { left: at.x, top: at.y } : { visibility: "hidden" }}>
+      <JumpPreviewCard jump={jump} drawing={drawing} />
+    </div>
+  );
+}
+
+function PartNodeView({ data, width, height, positionAbsoluteX, positionAbsoluteY }: NodeProps<PartNode>) {
   const open = Boolean(data.open?.has(data.part.id));
   // The part at the size it is now, which its description opening changes.
   const part = { ...data.part, width: width ?? data.part.width, height: height ?? data.part.height };
@@ -688,11 +882,12 @@ function PartNodeView({ data, width, height }: NodeProps<PartNode>) {
       <Handle type="source" position={Position.Bottom} isConnectable={false} className="flow-handle" />
       {part.description && onOpen && <DescriptionButton title={label} open={open} at={chevronAt(part)} onOpen={() => onOpen(part.id)} />}
       {notes && <NoteButton title={label} notes={notes} at={{ x: part.width - 3, y: part.height - 3 }} onNote={data.onNote} />}
+      {data.jumps && data.jumpOn && <JumpButtons jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} />}
     </div>
   );
 }
 
-function ScopeNodeView({ data, width = 0, height = 0 }: NodeProps<ScopeNode>) {
+function ScopeNodeView({ data, width = 0, height = 0, positionAbsoluteX, positionAbsoluteY }: NodeProps<ScopeNode>) {
   const scope = { ...data.scope, width, height };
   const notes = data.notes.get(scope.id);
   return (
@@ -703,6 +898,7 @@ function ScopeNodeView({ data, width = 0, height = 0 }: NodeProps<ScopeNode>) {
       <Handle type="target" position={Position.Top} isConnectable={false} className="flow-handle" />
       <Handle type="source" position={Position.Bottom} isConnectable={false} className="flow-handle" />
       {notes && !data.hull && <NoteButton title={scope.name} notes={notes} at={{ x: width - 3, y: height - 3 }} onNote={data.onNote} />}
+      {data.jumps && data.jumpOn && <JumpButtons jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} />}
     </div>
   );
 }
@@ -712,7 +908,7 @@ function ScopeNodeView({ data, width = 0, height = 0 }: NodeProps<ScopeNode>) {
 // way, if it has. Each label is drawn above every line, as the server's SVG
 // draws them, so no other line crosses over it (#78). A line connected to the
 // part lit is marked, with its label, so flow.css knocks back the others,
-// arrowheads and all.
+// arrowheads and all. Its `bare` end has no arrowhead (#137).
 function LineView({ data }: EdgeProps<FlowEdge>) {
   if (!data?.route) return null;
   const { line } = data;
@@ -721,7 +917,7 @@ function LineView({ data }: EdgeProps<FlowEdge>) {
   return (
     <>
       <g className={`flow-edge${lit}`}>
-        <LineGraphic id={data.id} line={line} d={roundedPath(route.points)} />
+        <LineGraphic id={data.id} line={line} d={roundedPath(route.points)} bare={data.bare} />
       </g>
       {line.label && (
         <EdgeLabelRenderer>
