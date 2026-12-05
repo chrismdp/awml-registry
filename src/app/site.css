@@ -156,14 +156,15 @@ pre, code { font-family: var(--mono); }
 .part-menu a:hover, .part-menu a:focus-visible { background: var(--wash); outline: none; box-shadow: inset 0 0 0 2px var(--link); }
 @media (max-width: 600px) { .figure { padding: 20px; border-radius: 22px; } .flow-frame { height: min(78vh, 640px); } .tabs { border-radius: 24px; } .tabs a { padding: 10px 14px; font-size: 14px; } }
 /* A workflow's page and a system's map with the drawing filling the screen
-   (#135), from the design on the issue: one slim bar in the site header's
-   place, the drawing in the rest of the window, and its details in a panel
-   over it. The tabs with no drawing keep their layout under the bar. */
+   (#135): the site header, then the workflow's own bar under it, then the
+   drawing in the rest of the window, with its details in a panel over it.
+   The tabs with no drawing keep their layout under the bar. */
 .wrap:has(.wf-full) { max-width: none; padding: 0; }
-.wrap:has(.wf-full) > .site-header { display: none; }
-.wf-bar { min-height: 72px; padding: 0 24px; display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--rule); }
-.wf-bar .brand { flex: 0 0 auto; }
-.wf-bar-rule { flex: 0 0 1px; height: 32px; background: var(--rule); }
+.wrap:has(.wf-full) > .site-header { padding: 14px 24px; }
+.wrap:has(.wf-stage-wrap) { height: 100dvh; display: flex; flex-direction: column; }
+.wrap:has(.wf-stage-wrap) > main, .wrap:has(.wf-stage-wrap) .wf-full { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.wf-full { position: relative; }
+.wf-bar { min-height: 64px; padding: 0 24px; display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--rule); }
 .wf-bar-title { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 14px; }
 .wf-bar-owner { margin: 0; font-family: var(--mono); font-size: 14px; color: var(--ink-faint); white-space: nowrap; }
 .wf-bar-owner a { color: var(--ink-faint); }
@@ -179,7 +180,7 @@ pre, code { font-family: var(--mono); }
 .wf-bar-change[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
 .wf-bar .fork-form { left: auto; right: 0; }
 .wf-full > .wf-body, .wf-full > .full { max-width: 1320px; margin: 0 auto; padding: 28px var(--gutter) 80px; }
-.wf-stage-wrap { height: calc(100dvh - 73px); min-height: 480px; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
+.wf-stage-wrap { flex: 1 1 auto; min-height: 480px; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
 .wf-stage-wrap > .implementations, .wf-stage-wrap > .incomplete { flex: none; margin: 0; }
 .figure.wf-stage { flex: 1 1 auto; min-height: 0; position: relative; border-radius: 20px; display: flex; flex-direction: column; }
 .wf-stage > .flow-frame { flex: 1 1 auto; min-height: 0; height: auto; }
@@ -198,7 +199,7 @@ pre, code { font-family: var(--mono); }
 .panel-body > .side h2 { font-size: 16px; }
 .panel-body > .forked-from { margin: 0; font-size: 14px; }
 .panel-body > .sys-description { margin: 0; font-size: 14px; line-height: 1.5; }
-.change-panel { position: fixed; top: 84px; bottom: auto; right: 24px; max-height: calc(100dvh - 108px); }
+.change-panel { position: absolute; top: 76px; bottom: auto; right: 24px; max-height: calc(100dvh - 180px); }
 .change-panel .change { padding: 20px; }
 .change-panel .change > p { margin: 0; }
 .wf-stage:has(> .info-panel:not([hidden])) .flow-switches { right: 408px; }
@@ -206,13 +207,13 @@ pre, code { font-family: var(--mono); }
    is a sheet across the bottom of it. */
 @media (max-width: 760px) {
   .wf-bar { flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; }
-  .wf-bar-rule { display: none; }
   .wf-bar-title { flex: 1 1 calc(100% - 50px); gap: 8px; }
   .wf-bar h1 { font-size: 18px; }
   .wf-bar .tabs { display: inline-flex; flex: 1 1 auto; max-width: 100%; border-radius: 999px; overflow-x: auto; }
   .wf-bar .tabs a { justify-content: flex-start; white-space: nowrap; padding: 8px 14px; }
   .wf-bar .button { min-height: 40px; padding: 0 14px; }
-  .wf-stage-wrap { height: auto; min-height: 0; padding: 12px 12px 16px; }
+  .wrap:has(.wf-stage-wrap) { height: auto; }
+  .wf-stage-wrap { min-height: 0; padding: 12px 12px 16px; }
   .wf-stage > .flow-frame { flex: none; height: 74dvh; }
   .panel, .change-panel { position: fixed; z-index: 30; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 80dvh; border-radius: 22px 22px 0 0; }
   .wf-stage:has(> .info-panel:not([hidden])) .flow-switches { right: 10px; }

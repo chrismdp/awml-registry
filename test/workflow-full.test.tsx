@@ -63,12 +63,12 @@ async function pushed(owner: string, slug: string, as: Who, workflow: string, vi
 }
 
 describe("a workflow's page, its drawing filling the screen (#135)", () => {
-  it("has one header bar: the logo, owner /, title, check badge, visibility and version, the view tabs, Info, Change and Fork", async () => {
+  it("has a bar under the site header: owner /, title, check badge, visibility and version, the view tabs, Info, Change and Fork", async () => {
     const ana = await person("ana");
     await pushed(ana.username, "dinners", ana, dinners);
     const { html } = await renderPage(WorkflowPage, { owner: ana.username, slug: "dinners" });
     const head = bar(html);
-    expect(head).toContain('aria-label="awml home"');
+    expect(head).not.toContain('aria-label="awml home"');
     expect(text(head).trim()).toBe(
       `${ana.username} / The family's dinners No mistakes Public · Version 1 of 1 ` +
         "Who may see each part Where each part runs Where it can run YAML Checks No mistakes Info Change Fork",
@@ -195,8 +195,8 @@ describe("a workflow's page, its drawing filling the screen (#135)", () => {
     expect(text(panel(member.html, "info"))).toContain("Who decides");
   });
 
-  it("hides the site's own header and width on these pages, as the bar takes their place", () => {
-    expect(css).toContain(".wrap:has(.wf-full) > .site-header { display: none; }");
+  it("keeps the site's own header above the bar, at full width", () => {
+    expect(css).not.toContain(".site-header { display: none; }");
     expect(css).toContain(".wrap:has(.wf-full) { max-width: none; padding: 0; }");
   });
 });

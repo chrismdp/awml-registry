@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { ChecksBadge, type CheckedFile } from "./Checks";
 import { PanelButton } from "./HashPanel";
-import { Logo } from "./Logo";
 
 // The one slim bar over a workflow's page and a system's map (#135), in the
 // site's header's place: the logo, the owner, the title on one line, cut off
@@ -26,8 +25,6 @@ export function PageBar({
 }) {
   return (
     <header className="wf-bar">
-      <Logo mark />
-      <div className="wf-bar-rule" />
       <div className="wf-bar-title">
         <p className="wf-bar-owner">{owner}</p>
         <h1>{title}</h1>
