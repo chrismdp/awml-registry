@@ -12,11 +12,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { BackControl } from "@/components/Drawing";
 import { connections, type Drawing, type Rect } from "@/components/flow/drawing";
-import { bareLines, EDGE_TYPES, JumpPreviewCard, landedOn, linesOf, litLines, litNodes, litOf, NODE_TYPES, nodesOf, withJumps } from "@/components/flow/FlowCanvas";
-import { arrowAngle, buttonAt, goesBack, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "@/components/flow/jumps";
+import { bareLines, EDGE_TYPES, JumpPreviewCard, landOn, linesOf, litLines, litNodes, litOf, NODE_TYPES, nodesOf, withJumps, type Lights } from "@/components/flow/FlowCanvas";
+import { arrowAngle, buttonAt, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "@/components/flow/jumps";
 import { atServer } from "@/components/flow/physics";
 import { notesBy } from "@/components/flow/StaticDrawing";
 import { layOut } from "@/server/drawing";
+import { COMPACT_INSET, INSET, type Viewport } from "@/components/viewport";
 import { laidOut } from "./drawn";
 import { example } from "./helpers";
 
@@ -178,6 +179,35 @@ describe("a lit part's jump buttons", () => {
   });
 });
 
+// Lands on `to`, by a jump or by Back, in a frame whose focus is on a jump button when
+// `focused`, with `before` lit: what the landing did to the lights, the view and how it
+// moved there, the preview shown, and the focus.
+function landing(to: string, { focused = true, reduced = false, before = { hover: "plan", tap: "start", focus: "list" } as Lights } = {}) {
+  const lights: Lights = { ...before };
+  const moves: { view: Viewport; duration: number }[] = [];
+  let preview: string | undefined = "line-2";
+  const part = { focus: vi.fn() };
+  const button = {};
+  const doc: { activeElement: unknown } = { activeElement: null };
+  const frame = {
+    ownerDocument: doc,
+    contains: (el: unknown) => el === frame || el === button,
+    focus: vi.fn(() => (doc.activeElement = frame)),
+    querySelector: (selector: string) => (selector.includes(`data-id="${to}"`) ? part : null),
+  };
+  doc.activeElement = focused ? button : null;
+  // A browser's CSS.escape, which Node hasn't, for the ids here, which need none.
+  vi.stubGlobal("CSS", { escape: (id: string) => id });
+  landOn(to, { x: 1, y: 2, zoom: 1.5 }, {
+    flow: { setViewport: (view, motion) => moves.push({ view, duration: motion.duration }) },
+    frame: frame as unknown as HTMLElement,
+    light: (change) => Object.assign(lights, change),
+    preview: (line) => (preview = line),
+    reduced,
+  });
+  return { lights, moves, preview: () => preview, frame, part };
+}
+
 describe("a lit part, and the part a jump lands on", () => {
   // A node's classes, and the classes of the box inside it.
   const classesOf = (html: string, id: string) => {
@@ -197,7 +227,7 @@ describe("a lit part, and the part a jump lands on", () => {
   });
 
   it("is lit by landing on it, as hovering it would light it, and gives way to a part the pointer then lights", () => {
-    const lights = Object.assign({ hover: "plan", tap: "start", focus: "list" }, landedOn("check"));
+    const { lights } = landing("check");
     expect(litOf(lights)).toBe("check");
     expect(litOf({ ...lights, hover: "start" })).toBe("start");
     expect(litOf({ jump: "check" })).toBe("check");
@@ -275,15 +305,44 @@ describe("a jump button hovered or focused", () => {
 describe("activating a jump button", () => {
   it("centres the part at the other end, keeping the zoom", () => {
     const box = { x: 100, y: 200, width: 100, height: 50 };
-    expect(jumpView({ x: 0, y: 0, zoom: 1.5 }, box, { width: 800, height: 600 })).toEqual({ zoom: 1.5, x: 400 - 150 * 1.5, y: 300 - 225 * 1.5 });
+    expect(jumpView({ x: 0, y: 0, zoom: 1.5 }, box, { width: 800, height: 600 }, INSET)).toEqual({ zoom: 1.5, x: 400 - 150 * 1.5, y: 300 - 225 * 1.5 });
   });
 
   it("zooms out just enough to fit a part that wouldn't fit", () => {
     const wide = { x: 0, y: 0, width: 1520, height: 50 };
-    const v = jumpView({ x: 0, y: 0, zoom: 1 }, wide, { width: 800, height: 600 });
+    const v = jumpView({ x: 0, y: 0, zoom: 1 }, wide, { width: 800, height: 600 }, INSET);
     // The room the frame leaves a fitted drawing, 760 pixels across.
     expect(v.zoom).toBeCloseTo(0.5);
     expect(v.x + (wide.x + wide.width / 2) * v.zoom).toBeCloseTo(400);
+  });
+
+  it("zooms out only as far as a compact frame's room needs, in an embed", () => {
+    // 776 pixels across: the room a compact frame 800 wide leaves, but not a full-size one.
+    const wide = { x: 0, y: 0, width: 776, height: 50 };
+    expect(jumpView({ x: 0, y: 0, zoom: 1 }, wide, { width: 800, height: 600 }, COMPACT_INSET).zoom).toBe(1);
+    expect(jumpView({ x: 0, y: 0, zoom: 1 }, wide, { width: 800, height: 600 }, INSET).zoom).toBeCloseTo(760 / 776);
+  });
+
+  it("lands there, lighting the part, with no preview left, the focus moving to the frame, and to the part once there", () => {
+    vi.useFakeTimers();
+    try {
+      const l = landing("check");
+      expect(l.moves).toEqual([{ view: { x: 1, y: 2, zoom: 1.5 }, duration: JUMP.duration }]);
+      expect(l.preview()).toBeUndefined();
+      expect(l.frame.focus).toHaveBeenCalledOnce();
+      expect(l.part.focus).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(JUMP.duration);
+      expect(l.part.focus).toHaveBeenCalledOnce();
+      // The focus elsewhere on the page stays where it is.
+      const away = landing("check", { focused: false });
+      vi.advanceTimersByTime(JUMP.duration);
+      expect(away.frame.focus).not.toHaveBeenCalled();
+      expect(away.part.focus).not.toHaveBeenCalled();
+      // At once, for a reader who asks for less motion.
+      expect(landing("check", { reduced: true }).moves[0].duration).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("moves in one quick ease out, or at once when the reader asks for less motion", () => {
@@ -298,7 +357,7 @@ describe("activating a jump button", () => {
 });
 
 describe("Back", () => {
-  const stop = (name: string): Stop => ({ view: { x: name.length, y: 0, zoom: 1 }, lit: name, name });
+  const stop = (lit: string): Stop => ({ view: { x: lit.length, y: 0, zoom: 1 }, lit });
 
   it("is disabled and grey with nothing to go back to", () => {
     const html = renderToStaticMarkup(<BackControl onBack={() => {}} />);
@@ -327,8 +386,19 @@ describe("Back", () => {
     expect(h.at(-1)).toEqual(stop("x".repeat(30)));
   });
 
-  it("is what Backspace does too", () => {
-    expect(goesBack("Backspace")).toBe(true);
-    for (const key of ["Enter", " ", "Delete", "b", "ArrowLeft"]) expect(goesBack(key)).toBe(false);
+  it("lands as a jump does, so going back from a jump button, gone once its part is lit no longer, leaves no preview and keeps the focus in the frame", () => {
+    vi.useFakeTimers();
+    try {
+      // Back to the plan, a jump from which had lit the check.
+      const l = landing("plan", { before: { jump: "check" } });
+      expect(litOf(l.lights)).toBe("plan");
+      expect(l.moves).toEqual([{ view: { x: 1, y: 2, zoom: 1.5 }, duration: JUMP.duration }]);
+      expect(l.preview()).toBeUndefined();
+      expect(l.frame.focus).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(JUMP.duration);
+      expect(l.part.focus).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

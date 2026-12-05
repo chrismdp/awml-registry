@@ -6,7 +6,7 @@ import type { PartLink } from "@/server/part-links";
 import type { Drawings, Note, Rect } from "./flow/drawing";
 import type { FlowApi, FlowCanvasProps } from "./flow/FlowCanvas";
 import { Arrowheads } from "./flow/Graphic";
-import { goesBack, jumped, type Stop } from "./flow/jumps";
+import { jumped, nameOf, type Stop } from "./flow/jumps";
 import { StaticDrawing } from "./flow/StaticDrawing";
 import { destination, followOf, followsOnKey, hrefOf, partInHash } from "./links";
 import { PartMenu } from "./PartLinks";
@@ -94,21 +94,21 @@ export function Drawing({
     return () => window.removeEventListener("hashchange", read);
   }, []);
 
+  const inset = compact ? COMPACT_INSET : INSET;
   const fitOf = useCallback(
-    (box: Rect) =>
-      fit({ width: frame.current?.clientWidth ?? 0, height: frame.current?.clientHeight ?? 0 }, box, compact ? COMPACT_INSET : INSET),
-    [compact],
+    (box: Rect) => fit({ width: frame.current?.clientWidth ?? 0, height: frame.current?.clientHeight ?? 0 }, box, inset),
+    [inset],
   );
   const onReady = useCallback(() => setLive(true), []);
   const onApi = useCallback((a: FlowApi) => (api.current = a), []);
   const onNote = useCallback((title: string, notes: Note[]) => setNote({ title, notes }), []);
   const onJump = useCallback((from: Stop) => setHistory((h) => jumped(h, from)), []);
   // Goes back to where the latest jump started, and forgets it.
+  const latest = history.at(-1);
   function back() {
-    const stop = history.at(-1);
-    if (!stop) return;
+    if (!latest) return;
     setHistory(history.slice(0, -1));
-    api.current?.back(stop);
+    api.current?.back(latest);
   }
 
   // Follows a linked part or a workflow's box: to its one page, here or in a
@@ -146,7 +146,7 @@ export function Drawing({
     }
     if (el.closest?.("dialog, .part-menu") || e.ctrlKey || e.metaKey || e.altKey) return;
     // Backspace goes back, wherever the focus is in the drawing, a jump button included.
-    if (goesBack(e.key)) {
+    if (e.key === "Backspace") {
       back();
       e.preventDefault();
       return;
@@ -226,6 +226,7 @@ export function Drawing({
             onFollow={onFollow}
             onJump={onJump}
             fitOf={fitOf}
+            inset={inset}
             descriptions={Boolean(drawings.open)}
           />
         </div>
@@ -242,7 +243,7 @@ export function Drawing({
       </div>
       <div className="flow-controls flow-zoom-controls">
         <div className="flow-pills flow-zoom" role="group" aria-label="Map controls">
-          <BackControl to={history.at(-1)?.name} onBack={back} />
+          <BackControl to={latest && nameOf(drawing, latest.lit)} onBack={back} />
           <span className="flow-zoom-rule" aria-hidden="true" />
           <Control label="Zoom out" onClick={() => api.current?.zoomBy(1 / STEP)}>
             −

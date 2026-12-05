@@ -1,4 +1,4 @@
-import { INSET, type Size, type Viewport } from "../viewport";
+import type { Inset, Size, Viewport } from "../viewport";
 import type { Drawing, Point, Rect, Route } from "./drawing";
 
 // Jumping along a line (#137): the part lit has a round button where each of
@@ -18,8 +18,8 @@ export const JUMP = { button: 24, out: 12, gap: 8, margin: 8, duration: 400, tou
 // `end`, and `dir` the way the line leaves it from there.
 export type Jump = { line: string; to: string; name: string; way: "out" | "in"; end: "start" | "end"; at: Point; dir: Point; label?: string };
 
-// Where a jump started: the view, and the part lit and its name, for Back.
-export type Stop = { view: Viewport; lit: string; name: string };
+// Where a jump started: the view, and the part lit, for Back.
+export type Stop = { view: Viewport; lit: string };
 
 // What a part, or a box that holds nothing, is called.
 export function nameOf(d: Pick<Drawing, "parts" | "scopes">, id: string): string {
@@ -88,8 +88,9 @@ export function previewAt(button: Point, size: Size, frame: Size, j: Pick<Jump, 
 
 // The view a jump lands on: `box`, the part at the other end, centred in the
 // frame, at the zoom of `view`, or less when that wouldn't fit it in the room
-// a fitted drawing leaves.
-export function jumpView(view: Viewport, box: Rect, frame: Size, inset = INSET): Viewport {
+// a fitted drawing leaves, inside `inset`, the frame's own (INSET, or an
+// embed's COMPACT_INSET).
+export function jumpView(view: Viewport, box: Rect, frame: Size, inset: Inset): Viewport {
   const room = { width: frame.width - inset.left - inset.right, height: frame.height - inset.top - inset.bottom };
   const zoom = Math.max(0.1, Math.min(view.zoom, room.width / box.width, room.height / box.height));
   return { zoom, x: frame.width / 2 - (box.x + box.width / 2) * zoom, y: frame.height / 2 - (box.y + box.height / 2) * zoom };
@@ -103,6 +104,3 @@ export const jumpMotion = (reduced: boolean): { duration: number; ease?: (t: num
 
 // The jumps Back walks back, with `stop` the latest, keeping the last few.
 export const jumped = (history: Stop[], stop: Stop) => [...history, stop].slice(-JUMP.history);
-
-// The key that does what Back does.
-export const goesBack = (key: string) => key === "Backspace";

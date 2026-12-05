@@ -15,7 +15,8 @@ export const MAX_ZOOM = 1.1;
 // The room a fitted drawing leaves at the frame's edges: above it for the
 // switches, below it for the zoom buttons. flow.css gives the server's SVG
 // the same room, so the two fit a drawing alike.
-export const INSET = { top: 72, right: 20, bottom: 64, left: 20 };
+export type Inset = { top: number; right: number; bottom: number; left: number };
+export const INSET: Inset = { top: 72, right: 20, bottom: 64, left: 20 };
 // The room a compact frame leaves, such as an embed's (#75), whose controls
 // are smaller, so a small frame keeps more of itself for the drawing.
 export const COMPACT_INSET = { top: 52, right: 12, bottom: 52, left: 12 };

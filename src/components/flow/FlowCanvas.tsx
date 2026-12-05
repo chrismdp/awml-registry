@@ -39,7 +39,8 @@ import {
   type Route,
 } from "./drawing";
 import { LabelGraphic, LineGraphic, NoteIcon, NOTE_R, PartGraphic, roundedPath, ScopeGraphic } from "./Graphic";
-import { arrowAngle, buttonAt, JUMP, jumpMotion, jumpsOf, jumpView, nameOf, previewAt, type Jump, type Stop } from "./jumps";
+import type { Inset } from "../viewport";
+import { arrowAngle, buttonAt, JUMP, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "./jumps";
 import { startPhysics, type Body, type Physics } from "./physics";
 import { clickOf, DRAG, Gesture, hrefOf, Press, tapOf } from "../links";
 import { notesBy, wholeNotes } from "./StaticDrawing";
@@ -121,6 +122,8 @@ export type FlowCanvasProps = {
   // A jump along a line (#137), with where it started, for Back.
   onJump: (from: Stop) => void;
   fitOf: (box: Rect) => Viewport;
+  // The room a fitted drawing leaves at the frame's edges, which a jump fits a part in.
+  inset: Inset;
   // Whether a part's description may be opened (#114): not in an embed,
   // which shows labels only.
   descriptions: boolean;
@@ -221,6 +224,8 @@ function Canvas(p: FlowCanvasProps) {
   const [lit, setLit] = useState<string>();
   const lights = useRef<Lights>({});
   const light = useCallback((change: Lights) => setLit(litOf(Object.assign(lights.current, change))), []);
+  // The line whose jump from the part lit is previewed (#137).
+  const [preview, setPreview] = useState<string>();
 
   // Whether the reader has left the drawing fitted, so a resize fits it again.
   const fitted = useRef(true);
@@ -258,9 +263,10 @@ function Canvas(p: FlowCanvasProps) {
         return { x: x * v.zoom + v.x, y: y * v.zoom + v.y, width: (n.width ?? 0) * v.zoom, height: (n.height ?? 0) * v.zoom };
       },
       back: (stop) => {
+        const frame = frameOf();
+        if (!frame) return;
         fitted.current = false;
-        flow.setViewport(stop.view, jumpMotion(reducedMotion()));
-        light(landedOn(stop.lit));
+        landOn(stop.lit, stop.view, { flow, frame, light, preview: setPreview, reduced: reducedMotion() });
       },
     });
   }, [flow, onApi, fitOf, frameOf, light]);
@@ -361,7 +367,6 @@ function Canvas(p: FlowCanvasProps) {
     () => (near && lit !== undefined ? jumpsOf(drawing, lit, new Map(routed.flatMap((e) => (e.data?.route ? [[e.id, e.data.route]] : []))), connected) : []),
     [drawing, lit, near, routed, connected],
   );
-  const [preview, setPreview] = useState<string>();
   const previewing = jumps.find((j) => j.line === preview);
   const jumpTo = useRef<(j: Jump) => void>(() => {});
   const jumpOn = useMemo<JumpOn>(() => ({ jump: (j) => jumpTo.current(j), preview: (j) => setPreview(j?.line) }), []);
@@ -369,10 +374,8 @@ function Canvas(p: FlowCanvasProps) {
   const shownEdges = useMemo(() => bareLines(litLines(routed, near), previewing), [routed, near, previewing]);
 
   // A jump moves the camera to the part at the other end of the line, centred
-  // at the zoom shown, or less if it wouldn't fit, and lights it. On a touch
-  // screen, which has no hover, the preview shows for a moment first. The
-  // focus, on the button that is gone once the part is lit no longer, goes to
-  // the frame, and on to the part landed on once there, if it takes the focus.
+  // at the zoom shown, or less if it wouldn't fit, and lands there (landOn).
+  // On a touch screen, which has no hover, the preview shows for a moment first.
   useEffect(() => {
     jumpTo.current = (j) => {
       const { touch, tap } = gesture.current.ended();
@@ -382,20 +385,12 @@ function Canvas(p: FlowCanvasProps) {
         const frame = frameOf();
         if (!n || !frame || lit === undefined) return;
         const view = flow.getViewport();
-        p.onJump({ view, lit, name: nameOf(drawing, lit) });
+        p.onJump({ view, lit });
         fitted.current = false;
         opening.current = "done";
         const box = { ...n.internals.positionAbsolute, width: n.measured.width ?? n.width ?? 0, height: n.measured.height ?? n.height ?? 0 };
-        const motion = jumpMotion(reducedMotion());
-        flow.setViewport(jumpView(view, box, { width: frame.clientWidth, height: frame.clientHeight }), motion);
-        setPreview(undefined);
-        light(landedOn(j.to));
-        if (!frame.contains(document.activeElement)) return;
-        frame.focus({ preventScroll: true });
-        setTimeout(() => {
-          const part = frame.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(j.to)}"][tabindex="0"]`);
-          if (document.activeElement === frame) part?.focus({ preventScroll: true });
-        }, motion.duration);
+        const to = jumpView(view, box, { width: frame.clientWidth, height: frame.clientHeight }, p.inset);
+        landOn(j.to, to, { flow, frame, light, preview: setPreview, reduced: reducedMotion() });
       };
       if (!touch) return go();
       setPreview(j.line);
@@ -633,10 +628,34 @@ export type Lights = { drag?: string; hover?: string; focus?: string; tap?: stri
 // else the one a jump landed on.
 export const litOf = (l: Lights) => l.drag ?? l.hover ?? l.focus ?? l.tap ?? l.jump;
 
-// The lights once a jump lands on a part, or Back goes back to one: it alone
-// is lit, until the pointer, the keyboard or a tap lights another, or a click
-// on the background puts it out.
-export const landedOn = (id: string | undefined): Lights => ({ hover: undefined, focus: undefined, tap: undefined, jump: id });
+// What a jump, or Back, lands with: the camera, the frame, what lights a part,
+// what previews a jump, and whether the reader asks for less motion.
+export type Landing = {
+  flow: { setViewport: (view: Viewport, motion: ReturnType<typeof jumpMotion>) => unknown };
+  frame: HTMLElement;
+  light: (change: Lights) => void;
+  preview: (line: string | undefined) => void;
+  reduced: boolean;
+};
+
+// A jump landing on a part, or Back going back to one (#137): the camera moves
+// to `view`, and the part alone is lit, until the pointer, the keyboard or a
+// tap lights another, or a click on the background puts it out. The preview
+// shown goes, and the focus, on a button that is gone once its part is lit no
+// longer, goes to the frame, and on to the part once there, if it takes the focus.
+export function landOn(to: string, view: Viewport, { flow, frame, light, preview, reduced }: Landing) {
+  const motion = jumpMotion(reduced);
+  flow.setViewport(view, motion);
+  preview(undefined);
+  light({ hover: undefined, focus: undefined, tap: undefined, jump: to });
+  const doc = frame.ownerDocument;
+  if (!frame.contains(doc.activeElement)) return;
+  frame.focus({ preventScroll: true });
+  setTimeout(() => {
+    const part = frame.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(to)}"][tabindex="0"]`);
+    if (doc.activeElement === frame) part?.focus({ preventScroll: true });
+  }, motion.duration);
+}
 
 // The nodes with the lit part's jumps on the lit part (#137), and on no other.
 export function withJumps(nodes: FlowNode[], lit: string | undefined, jumps: Jump[], on: JumpOn): FlowNode[] {
