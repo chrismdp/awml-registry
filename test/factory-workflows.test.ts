@@ -396,7 +396,7 @@ function commandsIn(printed: string): string[] {
 // same branch, at the same head, which GitHub lists first.
 const appPull = (head: string, repository = "owner/repo") => ({
   number: 12,
-  user: { login: "awml-factory[bot]", type: "Bot" },
+  user: { login: "chrismdp-factory[bot]", type: "Bot" },
   author_association: "NONE",
   head: { sha: head, ref: "build/issue-7", repo: { full_name: repository } },
   base: { ref: "main" },
@@ -1505,7 +1505,7 @@ describe("ci.yml", () => {
     ["an admin's", { AUTHOR: "owner" }],
     ["a maintainer's", { AUTHOR: "lead" }],
     ["a custom role's with write", { AUTHOR: "deployer" }],
-    ["the factory's app's", { AUTHOR: "awml-factory[bot]", AUTHOR_TYPE: "Bot" }],
+    ["the factory's app's", { AUTHOR: "chrismdp-factory[bot]", AUTHOR_TYPE: "Bot" }],
   ])("lets %s through to the review", (_, env) => {
     const run = trust(env);
     expect(run.failed, run.printed).toBe(false);
@@ -1518,7 +1518,7 @@ describe("ci.yml", () => {
     ["a custom role's named no-write", { AUTHOR: "nowriter" }],
     ["a custom role's named with a space before write", { AUTHOR: "spaced" }],
     ["a custom role's named like write", { AUTHOR: "writerish" }],
-    ["a user who only shares the app's name", { AUTHOR: "awml-factory[bot]", AUTHOR_TYPE: "User" }],
+    ["a user who only shares the app's name", { AUTHOR: "chrismdp-factory[bot]", AUTHOR_TYPE: "User" }],
     ["a login that isn't one", { AUTHOR: "../x" }],
   ])("fails the review on %s, saying why", (_, env) => {
     const run = trust(env);
@@ -1533,7 +1533,7 @@ describe("ci.yml", () => {
     expect(needs(jobs.classify)).toEqual(["review"]);
     expect(squash(jobs.classify.if)).toBe(
       squash(`\${{ needs.review.result == 'success' && startsWith(github.head_ref, 'build/issue-') &&
-        github.event.pull_request.user.login == 'awml-factory[bot]' && github.event.pull_request.user.type == 'Bot' }}`),
+        github.event.pull_request.user.login == 'chrismdp-factory[bot]' && github.event.pull_request.user.type == 'Bot' }}`),
     );
   });
 
@@ -2057,9 +2057,9 @@ ${permissionStub}
   // write access, or the build's app.
   it.runIf(canRehearse).each([
     ["a writer", "maintainer", "User", "true"],
-    ["the build's app", "awml-factory[bot]", "Bot", "true"],
+    ["the build's app", "chrismdp-factory[bot]", "Bot", "true"],
     ["a triager", "triager", "User", "false"],
-    ["a user named like the app", "awml-factory[bot]", "User", "false"],
+    ["a user named like the app", "chrismdp-factory[bot]", "User", "false"],
   ])("builds from a label %s added only if they may write", (_, login, type, go) => {
     const root = scratch();
     const run = rehearse(stepWithId(jobs.start, "start").run ?? "", {
@@ -2570,13 +2570,13 @@ ${permissionStub}`,
     expect(run.printed).toContain("Closes `#9`, fixes `owner/repo#3` and Resolves: `https://github.com/owner/repo/issues/4.`");
   });
 
-  // Land knows the factory's commits by the app's bot, so the build commits as awml-factory[bot] and
+  // Land knows the factory's commits by the app's bot, so the build commits as chrismdp-factory[bot] and
   // refuses an app of any other name.
-  it("commits as awml-factory[bot], and refuses an app of another name", () => {
+  it("commits as chrismdp-factory[bot], and refuses an app of another name", () => {
     const commit = stepWithId(jobs.open, "commit").run ?? "";
-    expect(commit).toContain('[ "$APP_SLUG" = awml-factory ]');
-    expect(commit).toContain('git config user.name "awml-factory[bot]"');
-    expect(commit).toContain('git config user.email "$id+awml-factory[bot]@users.noreply.github.com"');
+    expect(commit).toContain('[ "$APP_SLUG" = chrismdp-factory ]');
+    expect(commit).toContain('git config user.name "chrismdp-factory[bot]"');
+    expect(commit).toContain('git config user.email "$id+chrismdp-factory[bot]@users.noreply.github.com"');
   });
 
   it("gives the app's token only to the open job's push and pull request steps", () => {
@@ -2841,7 +2841,7 @@ ${permissionStub}
   it.runIf(canRehearse)("lands only the pull request the app opened, never a stranger's from the same branch", () => {
     const run = ready();
     expect(run.outputs.pr).toBe("12");
-    expect(stepWithId(jobs.find, "ready").run).toContain('.user.login == "awml-factory[bot]" and .user.type == "Bot"');
+    expect(stepWithId(jobs.find, "ready").run).toContain('.user.login == "chrismdp-factory[bot]" and .user.type == "Bot"');
   });
 
   // A re-run of CI would land, or ask, again for the same commit, so only a first attempt does.
@@ -2871,7 +2871,7 @@ ${permissionStub}
   });
 
   it.runIf(canRehearse)("asks the owner when the app added the label", () => {
-    expect(ready({ labeller: { login: "awml-factory[bot]", type: "Bot" } }).outputs.labeller).toBe("owner");
+    expect(ready({ labeller: { login: "chrismdp-factory[bot]", type: "Bot" } }).outputs.labeller).toBe("owner");
   });
 
   // A failed check belongs to the fixer, and a head that moved to a newer CI run.
@@ -2911,7 +2911,7 @@ ${permissionStub}
     put(join(origin, "src/page.tsx"), "export default function Page() {}\n");
     if (branchChangesCi) put(join(origin, ".github/workflows/ci.yml"), "name: CI\n# the branch's own reviews\n");
     git(origin, "add", "-A");
-    git(origin, "-c", "user.name=awml-factory[bot]", "-c", "user.email=1+awml-factory[bot]@users.noreply.github.com", "commit", "-qm", "Build #7");
+    git(origin, "-c", "user.name=chrismdp-factory[bot]", "-c", "user.email=1+chrismdp-factory[bot]@users.noreply.github.com", "commit", "-qm", "Build #7");
     const sha = git(origin, "rev-parse", "HEAD");
     git(origin, "switch", "-q", "main");
     if (mainChangesCi) {
@@ -3124,7 +3124,7 @@ describe("fix.yml", () => {
     important = true,
     twoLines = false,
     runPulls = [12],
-    actor = { login: "awml-factory[bot]", type: "Bot" },
+    actor = { login: "chrismdp-factory[bot]", type: "Bot" },
     attempt = "1",
     earlierReview = "success",
     earlierTest = "success",
@@ -3267,10 +3267,10 @@ ${permissionStub}`,
   // A stranger's pull request from the branch starts a run whose pull_requests still lists the
   // app's, so whoever started the run must be the app or someone who may write.
   it.runIf(canRehearse).each([
-    ["the app", { login: "awml-factory[bot]", type: "Bot" }, "fix"],
+    ["the app", { login: "chrismdp-factory[bot]", type: "Bot" }, "fix"],
     ["a writer", { login: "maintainer", type: "User" }, "fix"],
     ["a stranger", { login: "stranger", type: "User" }, "none"],
-    ["a user named like the app", { login: "awml-factory[bot]", type: "User" }, "none"],
+    ["a user named like the app", { login: "chrismdp-factory[bot]", type: "User" }, "none"],
   ])("acts on a run %s started only if they may write", (_, actor, outcome) => {
     for (const test of ["success", "failure"])
       expect(decide({ actor, test }).outputs.outcome).toBe(outcome);
@@ -3649,7 +3649,7 @@ describe("resolve.yml", () => {
       cwd: work,
       env: { MAIN_SHA: main },
       answers: `
-  *"users/awml-factory"*) echo 99 ;;
+  *"users/chrismdp-factory"*) echo 99 ;;
 ${permissionStub}
   *"pulls?state=open"*) printf '1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n' ;;
   *"pr view 6 "*) answer <<< '{"mergeable": "CONFLICTING", "headRefOid": "${sneakyHead}"}' ;;
@@ -3714,7 +3714,7 @@ ${permissionStub}
       'safe_git -C "$root/work" config core.hooksPath /dev/null',
       'safe_git -C "$root/work" config core.fsmonitor false',
       'safe_git -C "$root/work" config core.editor true',
-      'safe_git -C "$root/work" config user.name "awml-factory[bot]"',
+      'safe_git -C "$root/work" config user.name "chrismdp-factory[bot]"',
       '(cd "$root/work" && npm ci --ignore-scripts --no-audit --no-fund)',
       'safe_git -C "$root/work" rebase -q "$MAIN_SHA"',
       'bash "$HOST_DIR/main/check-lockfile.sh" "$root/work"',
@@ -4936,11 +4936,11 @@ describe("referring findings back", () => {
     { author: { login: "maintainer", __typename: "User" }, createdAt: after, bodyHTML: "<p>Answer: option B.</p>" },
     { author: { login: "triager", __typename: "User" }, createdAt: before, bodyHTML: "<p>A reader suggests C.</p>" },
     { author: { login: "stranger", __typename: "User" }, createdAt: before, bodyHTML: "<p>A stranger suggests D.</p>" },
-    { author: { login: "awml-factory", __typename: "Bot" }, createdAt: before, bodyHTML: "<p>The earlier referral.</p>" },
-    { author: { login: "awml-factory[bot]", __typename: "Bot" }, createdAt: before, bodyHTML: "<p>The REST bot login.</p>" },
-    { author: { login: "awml-factory", __typename: "User" }, createdAt: before, bodyHTML: "<p>A user named like the app.</p>" },
-    { author: { login: "awml-factory", __typename: "Bot" }, createdAt: after, bodyHTML: "<p>The later referral.</p>" },
-    { author: { login: "awml-factory", __typename: "Bot" }, createdAt: before, lastEditedAt: after, bodyHTML: "<p>The edited referral.</p>" },
+    { author: { login: "chrismdp-factory", __typename: "Bot" }, createdAt: before, bodyHTML: "<p>The earlier referral.</p>" },
+    { author: { login: "chrismdp-factory[bot]", __typename: "Bot" }, createdAt: before, bodyHTML: "<p>The REST bot login.</p>" },
+    { author: { login: "chrismdp-factory", __typename: "User" }, createdAt: before, bodyHTML: "<p>A user named like the app.</p>" },
+    { author: { login: "chrismdp-factory", __typename: "Bot" }, createdAt: after, bodyHTML: "<p>The later referral.</p>" },
+    { author: { login: "chrismdp-factory", __typename: "Bot" }, createdAt: before, lastEditedAt: after, bodyHTML: "<p>The edited referral.</p>" },
   ].map((comment, at) => ({ ...comment, url: `https://github.com/owner/repo/issues/7#issuecomment-${at}` }));
   const issueAnswers = ({ author = "stranger", edited = null as string | null, renamed = "", labeller = "maintainer", type = "User", label = true } = {}) => {
     const issue = { number: 7, title: "Keep the page", bodyHTML: "<p>Keep its colour.</p>", lastEditedAt: edited,
@@ -4971,7 +4971,7 @@ ${permissionStub}`;
 
   it.runIf(canRehearse).each([
     ["a writer's label", {}, true],
-    ["the app's label", { labeller: "awml-factory[bot]", type: "Bot" }, true],
+    ["the app's label", { labeller: "chrismdp-factory[bot]", type: "Bot" }, true],
     ["a triager's label", { labeller: "triager" }, false],
     ["an edit after the label", { edited: after }, false],
     ["a rename after the label", { renamed: after }, false],

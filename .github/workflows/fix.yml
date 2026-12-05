@@ -109,7 +109,7 @@ jobs:
           pr=""
           while IFS=$'\t' read -r number login type; do
             case "$number" in ''|*[!0-9]*) continue ;; esac
-            if [ "$login" = "awml-factory[bot]" ] && [ "$type" = Bot ]; then pr="$number"; break; fi
+            if [ "$login" = "chrismdp-factory[bot]" ] && [ "$type" = Bot ]; then pr="$number"; break; fi
             if may_write "$login"; then pr="$number"; break; fi
           done < <(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&base=main&state=open" |
             jq -r --arg repository "$GITHUB_REPOSITORY" --arg branch "$BRANCH" --arg head "$HEAD_SHA" \
@@ -126,7 +126,7 @@ jobs:
             leave "CI's run isn't #$pr's own."
           actor="$(jq -r '.triggering_actor.login // ""' "$RUNNER_TEMP/run.json")"
           actor_type="$(jq -r '.triggering_actor.type // ""' "$RUNNER_TEMP/run.json")"
-          if ! { [ "$actor" = "awml-factory[bot]" ] && [ "$actor_type" = Bot ]; }; then
+          if ! { [ "$actor" = "chrismdp-factory[bot]" ] && [ "$actor_type" = Bot ]; }; then
             may_write "$actor" || leave "CI's run was started by someone who may not write here."
           fi
           # Without failed tests, a review that failed without an Important finding leaves nothing
@@ -627,7 +627,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          id="$(gh api "users/awml-factory%5Bbot%5D" --jq .id)"
+          id="$(gh api "users/chrismdp-factory%5Bbot%5D" --jq .id)"
           case "$id" in ''|*[!0-9]*) echo "The app's bot has no id: $id"; exit 1 ;; esac
           {
             echo "Fix the failed tests and review findings"
@@ -635,8 +635,8 @@ jobs:
             if [ -s "$RUNNER_TEMP/fix/message.md" ]; then head -c 5000 "$RUNNER_TEMP/fix/message.md"; echo; echo; fi
             echo "Factory-Fix: $run_url"
           } > "$RUNNER_TEMP/commit.md"
-          git config user.name "awml-factory[bot]"
-          git config user.email "$id+awml-factory[bot]@users.noreply.github.com"
+          git config user.name "chrismdp-factory[bot]"
+          git config user.email "$id+chrismdp-factory[bot]@users.noreply.github.com"
           git -c core.hooksPath=/dev/null commit -q -F "$RUNNER_TEMP/commit.md"
 
       - name: Make the app's token

@@ -121,7 +121,7 @@ jobs:
             jq -rs '[.[][] | select(.event == "labeled" and .label.name == "build")] | last | "\(.actor.login // "")\t\(.actor.type // "")"')"
           IFS=$'\t' read -r by by_type <<< "$labelled_by"
 
-          if ! { [ "$by" = "awml-factory[bot]" ] && [ "$by_type" = Bot ]; } && ! may_write "$by"; then
+          if ! { [ "$by" = "chrismdp-factory[bot]" ] && [ "$by_type" = Bot ]; } && ! may_write "$by"; then
             {
               echo "**The build label was last added by someone who may not write to this repository, so the build won't start.**"
               echo
@@ -705,13 +705,13 @@ jobs:
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Land knows the factory's commits by the app's bot, awml-factory[bot], as every workflow
+          # Land knows the factory's commits by the app's bot, chrismdp-factory[bot], as every workflow
           # names it, so an app of any other name is refused.
-          if ! [ "$APP_SLUG" = awml-factory ]; then
-            echo "The factory's app must be awml-factory, not $APP_SLUG."
+          if ! [ "$APP_SLUG" = chrismdp-factory ]; then
+            echo "The factory's app must be chrismdp-factory, not $APP_SLUG."
             exit 1
           fi
-          id="$(gh api "users/awml-factory%5Bbot%5D" --jq .id)"
+          id="$(gh api "users/chrismdp-factory%5Bbot%5D" --jq .id)"
           case "$id" in ''|*[!0-9]*) echo "The app's bot has no id: $id"; exit 1 ;; esac
           message="$RUNNER_TEMP/commit.md"
           # Claude's message closes no issue: only the build's own Closes #n does.
@@ -720,8 +720,8 @@ jobs:
           fi
           [ -s "$message" ] || echo "Build #$ISSUE" > "$message"
           printf '\n\nCloses #%s\n' "$ISSUE" >> "$message"
-          git config user.name "awml-factory[bot]"
-          git config user.email "$id+awml-factory[bot]@users.noreply.github.com"
+          git config user.name "chrismdp-factory[bot]"
+          git config user.email "$id+chrismdp-factory[bot]@users.noreply.github.com"
           git -c core.hooksPath=/dev/null switch -c "build/issue-$ISSUE"
           git -c core.hooksPath=/dev/null commit -q -F "$message"
 
@@ -751,7 +751,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           number="$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&base=main&state=open" \
-            --jq '[.[] | select(.user.login == "awml-factory[bot]" and .user.type == "Bot") | .number] | first // empty')"
+            --jq '[.[] | select(.user.login == "chrismdp-factory[bot]" and .user.type == "Bot") | .number] | first // empty')"
           case "$number" in *[!0-9]*) echo "The open pull request's number isn't a number: $number"; exit 1 ;; esac
           if [ -n "$number" ]; then
             gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --title "$(cat "$RUNNER_TEMP/title.txt")" \
@@ -820,7 +820,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           number="$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&base=main&state=open" \
-            --jq '[.[] | select(.user.login == "awml-factory[bot]" and .user.type == "Bot") | .number] | first // empty')"
+            --jq '[.[] | select(.user.login == "chrismdp-factory[bot]" and .user.type == "Bot") | .number] | first // empty')"
           case "$number" in *[!0-9]*) echo "The open pull request's number isn't a number: $number"; exit 1 ;; esac
           if [ -z "$number" ]; then
             gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \

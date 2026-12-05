@@ -55,7 +55,7 @@ if [[ "$renamed" > "$edited" ]]; then edited="$renamed"; fi
 why=""
 if [ -z "$labelled" ]; then
   why="The issue has never had the build label."
-elif ! { [ "$labeller" = "awml-factory[bot]" ] && [ "$labeller_type" = Bot ]; } && ! may_write "$labeller"; then
+elif ! { [ "$labeller" = "chrismdp-factory[bot]" ] && [ "$labeller_type" = Bot ]; } && ! may_write "$labeller"; then
   why="The build label was last added by someone without write access, so it doesn't approve the issue."
 elif [ -n "$edited" ] && ! [[ "$edited" < "$labelled" ]]; then
   why="The issue was edited or renamed after the build label was last added, so it isn't drafted from."
@@ -77,7 +77,7 @@ done < <(jq -r '[.[] | select(.author.__typename == "User") | .author.login // e
   # GraphQL can name the app with or without REST's [bot]; its type must still be Bot.
   jq -r --arg labelled "$labelled" --argjson writers "$(jq -nc '$ARGS.positional' --args "${writers[@]}")" \
     '.[] | select((.author.__typename == "User" and (.author.login | IN($writers[])))
-      or (.author.__typename == "Bot" and (.author.login | IN("awml-factory", "awml-factory[bot]"))
+      or (.author.__typename == "Bot" and (.author.login | IN("chrismdp-factory", "chrismdp-factory[bot]"))
         and $labelled != "" and .createdAt < $labelled and (.lastEditedAt // "") < $labelled))
     | "## Comment by \(.author.login), \(.createdAt), \(.url)\n\n\(.bodyHTML)\n"' "$remarks"
 } > "$file"

@@ -407,7 +407,7 @@ describe("judging a staged change", () => {
 // Land reads the branch's commits since main from git: the factory's own carry the app's bot as
 // author and committer, and a fix commit carries the fix line in its message.
 describe("judging the branch's commits since main", () => {
-  const bot = ["-c", "user.name=awml-factory[bot]", "-c", "user.email=12345+awml-factory[bot]@users.noreply.github.com"];
+  const bot = ["-c", "user.name=chrismdp-factory[bot]", "-c", "user.email=12345+chrismdp-factory[bot]@users.noreply.github.com"];
 
   function branch() {
     const repo = newRepo();
@@ -449,7 +449,7 @@ describe("judging the branch's commits since main", () => {
     stage(repo, "src/app/page.tsx", "page\n");
     execFileSync(
       "git",
-      ["-C", repo, "commit", "-qm", "Build #7", "--author", "awml-factory[bot] <12345+awml-factory[bot]@users.noreply.github.com>"],
+      ["-C", repo, "commit", "-qm", "Build #7", "--author", "chrismdp-factory[bot] <12345+chrismdp-factory[bot]@users.noreply.github.com>"],
       { stdio: "pipe" },
     );
 
