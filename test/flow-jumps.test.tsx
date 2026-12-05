@@ -132,8 +132,11 @@ describe("a lit part's jump buttons", () => {
       expect(Math.sin(a)).toBeCloseTo(runs.y);
     }
     // Only the lit part has them; the check, at the other end of a line, has none.
-    const check = html.slice(html.indexOf('data-id="check"'));
-    expect(check.slice(0, check.indexOf("</svg>"))).not.toContain("flow-jump");
+    const from = html.indexOf('data-id="check"');
+    const next = html.indexOf('data-id="', from + 1);
+    const check = html.slice(from, next < 0 ? undefined : next);
+    expect(check).toContain("flow-node-svg");
+    expect(check).not.toContain("flow-jump");
     // They never start a drag or a pan.
     expect(html.match(/class="flow-jump (in|out) nodrag nopan"/g)).toHaveLength(3);
     // In the stylesheet: 24 pixels round, filled ink with a white arrow for a line out, white with an ink border for a line in.
