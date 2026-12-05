@@ -6,8 +6,10 @@
 .embed-page { position: fixed; inset: 0; }
 .embed { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--wash); font-family: var(--sans); }
 .embed .flow-frame { height: 100%; }
+/* Its reserve keeps it clear of the map controls' pill at the bottom left,
+   which ends about 173px in. */
 .embed-corner {
-  position: absolute; z-index: 6; right: 8px; bottom: 8px; max-width: calc(100% - 150px);
+  position: absolute; z-index: 6; right: 8px; bottom: 8px; max-width: calc(100% - 190px);
   display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
 }
 .embed-link {
