@@ -6,6 +6,7 @@ import type { PartLink } from "@/server/part-links";
 import type { Drawings, Note, Rect } from "./flow/drawing";
 import type { FlowApi, FlowCanvasProps } from "./flow/FlowCanvas";
 import { Arrowheads } from "./flow/Graphic";
+import { goesBack, jumped, type Stop } from "./flow/jumps";
 import { StaticDrawing } from "./flow/StaticDrawing";
 import { destination, followOf, followsOnKey, hrefOf, partInHash } from "./links";
 import { PartMenu } from "./PartLinks";
@@ -24,7 +25,8 @@ export const FRAME_LABEL = "Workflow drawing. Drag a part to move it; drag the b
 // when a part has one, which opens every part's description. A part's notes
 // are behind an icon (#60), and its description behind a chevron by its label.
 // A part linked to other workflows (#55), and a workflow's box on a system's
-// map (#61), opens what it leads to.
+// map (#61), opens what it leads to. A lit part's lines jump the camera to the
+// part at their other end, and Back, or Backspace, goes back (#137).
 //
 // A drawing embedded on another site (#75) may start with Flow only on, opens
 // every link in a new tab, never in its frame, and is `compact`: smaller
@@ -56,6 +58,8 @@ export function Drawing({
   const [note, setNote] = useState<{ title: string; notes: Note[] }>();
   const [menu, setMenu] = useState<{ link: PartLink; node: Box }>();
   const [target, setTarget] = useState<string>();
+  // Where each jump along a line started, the latest last, for Back (#137).
+  const [history, setHistory] = useState<Stop[]>([]);
   const api = useRef<FlowApi>(undefined);
   // The Descriptions switch shows the layouts with every description open (#114).
   const layouts = described && drawings.open ? drawings.open : drawings;
@@ -98,6 +102,14 @@ export function Drawing({
   const onReady = useCallback(() => setLive(true), []);
   const onApi = useCallback((a: FlowApi) => (api.current = a), []);
   const onNote = useCallback((title: string, notes: Note[]) => setNote({ title, notes }), []);
+  const onJump = useCallback((from: Stop) => setHistory((h) => jumped(h, from)), []);
+  // Goes back to where the latest jump started, and forgets it.
+  function back() {
+    const stop = history.at(-1);
+    if (!stop) return;
+    setHistory(history.slice(0, -1));
+    api.current?.back(stop);
+  }
 
   // Follows a linked part or a workflow's box: to its one page, here or in a
   // new tab, or opens or closes the menu of several.
@@ -132,7 +144,14 @@ export function Drawing({
       e.preventDefault();
       return;
     }
-    if (el.closest?.("button, a, dialog, .part-menu") || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (el.closest?.("dialog, .part-menu") || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Backspace goes back, wherever the focus is in the drawing, a jump button included.
+    if (goesBack(e.key)) {
+      back();
+      e.preventDefault();
+      return;
+    }
+    if (el.closest?.("button, a")) return;
     const a = api.current;
     if (!a) return;
     const step = 60;
@@ -205,6 +224,7 @@ export function Drawing({
             onApi={onApi}
             onNote={onNote}
             onFollow={onFollow}
+            onJump={onJump}
             fitOf={fitOf}
             descriptions={Boolean(drawings.open)}
           />
@@ -222,6 +242,8 @@ export function Drawing({
       </div>
       <div className="flow-controls flow-zoom-controls">
         <div className="flow-pills flow-zoom" role="group" aria-label="Map controls">
+          <BackControl to={history.at(-1)?.name} onBack={back} />
+          <span className="flow-zoom-rule" aria-hidden="true" />
           <Control label="Zoom out" onClick={() => api.current?.zoomBy(1 / STEP)}>
             −
           </Control>
@@ -257,6 +279,26 @@ function Control({ label, onClick, children }: { label: string; onClick: () => v
     <button type="button" aria-label={label} title={label} onClick={onClick}>
       {children}
     </button>
+  );
+}
+
+// Back (#137), first in the map controls: grey and disabled with no jump to go
+// back from, and otherwise named by the part it goes back to, with a tooltip
+// above the pill saying so, and that Backspace does it too.
+export function BackControl({ to, onBack }: { to?: string; onBack: () => void }) {
+  return (
+    <span className="flow-back">
+      <button type="button" className="flow-back-button" aria-label={to === undefined ? "Back, nothing to go back to" : `Back to ${to}`} disabled={to === undefined} onClick={onBack}>
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+          <path d="M7.5 4 L2.5 9 L7.5 14 M3 9 H15.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {to !== undefined && (
+        <span className="flow-back-tip" aria-hidden="true">
+          Back to <strong>{to}</strong> <kbd>⌫</kbd>
+        </span>
+      )}
+    </span>
   );
 }
 

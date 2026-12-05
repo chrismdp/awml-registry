@@ -1,0 +1,334 @@
+// Jumping along a line (#137): once React Flow draws the drawing (src/components/flow/FlowCanvas.tsx),
+// the part lit has a round button where each of its lines meets it, filled for a line out and
+// outlined for a line in, its arrow pointing the way the line runs. Hovering or focusing one
+// previews the part at the other end; activating it moves the camera there and lights that part,
+// and Back, first in the map controls, walks the jumps back. The geometry is in
+// src/components/flow/jumps.ts.
+import fs from "node:fs";
+import path from "node:path";
+import { Position, ReactFlow } from "@xyflow/react";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { BackControl } from "@/components/Drawing";
+import { connections, type Drawing, type Rect } from "@/components/flow/drawing";
+import { bareLines, EDGE_TYPES, JumpPreviewCard, landedOn, linesOf, litLines, litNodes, litOf, NODE_TYPES, nodesOf, withJumps } from "@/components/flow/FlowCanvas";
+import { arrowAngle, buttonAt, goesBack, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "@/components/flow/jumps";
+import { atServer } from "@/components/flow/physics";
+import { notesBy } from "@/components/flow/StaticDrawing";
+import { layOut } from "@/server/drawing";
+import { laidOut } from "./drawn";
+import { example } from "./helpers";
+
+vi.mock("@xyflow/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@xyflow/react")>()),
+  EdgeLabelRenderer: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+
+const css = fs.readFileSync(path.join(__dirname, "../src/components/flow/flow.css"), "utf8");
+
+// A week's dinners: a trigger and a shopping list into the plan, and the plan and a person's
+// check of it, a line with an arrow at each end, drawn out of the plan.
+const dinners = JSON.stringify({
+  view: "security",
+  groups: [],
+  parts: [
+    { id: "start", kind: "trigger", label: "A new week" },
+    { id: "plan", kind: "ai", label: "Plan the week's dinners", decider: "ai" },
+    { id: "list", kind: "context", label: "Shopping list" },
+    { id: "check", kind: "person", label: "Check the plan", decider: "person" },
+  ],
+  lines: [
+    { from: "start", to: "plan", kind: "flow", points: "to", label: "the week" },
+    { from: "list", to: "plan", kind: "data", points: "to" },
+    { from: "plan", to: "check", kind: "flow", points: "both", label: "back and forth" },
+  ],
+  comments: [],
+  places: [],
+});
+
+// The routes the lines take where the server put everything.
+const routesOf = (d: Drawing) => new Map(linesOf(d, "t").map((e) => [e.id, e.data!.route!]));
+
+async function laid(source = dinners) {
+  const { full } = laidOut(await layOut(source));
+  const near = connections(full);
+  return { full, near, jumps: (lit: string) => jumpsOf(full, lit, routesOf(full), near) };
+}
+
+// The drawing as React Flow draws it while `lit` is lit, with its jump buttons, and the jump
+// `previewing` previewed.
+async function drawn(lit: string, previewing?: Jump) {
+  const { full, near, jumps } = await laid();
+  const { bodies, hulls } = atServer(full);
+  const shared = { id: "t", links: new Map(), hrefs: {}, notes: notesBy(full.notes), onNote: () => {} };
+  const handles = [
+    { type: "source" as const, position: Position.Bottom, x: 0, y: 0 },
+    { type: "target" as const, position: Position.Top, x: 0, y: 0 },
+  ];
+  const on = { jump: () => {}, preview: () => {} };
+  const nodes = withJumps(litNodes(nodesOf(full, bodies, hulls, shared), near.get(lit)), lit, jumps(lit), on).map((n) => ({ ...n, handles }));
+  const edges = bareLines(litLines(linesOf(full, "t"), near.get(lit)), previewing);
+  return renderToStaticMarkup(
+    <ReactFlow className="flow-lit" nodes={nodes} edges={edges} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES} width={800} height={600} />,
+  );
+}
+
+// Each jump button's opening tag, and the rotation of its arrow.
+const buttons = (html: string) =>
+  [...html.matchAll(/<button type="button" class="flow-jump ([a-z]+)[^"]*"[^>]*aria-label="([^"]+)"[^>]*>[^]*?rotate\(([-\d.]+)deg\)/g)].map((m) => ({
+    way: m[1],
+    label: m[2].replaceAll("&#x27;", "'"),
+    angle: Number(m[3]),
+  }));
+const lineAt = (html: string, id: string) => {
+  const at = html.indexOf(`data-testid="rf__edge-${id}"`);
+  const next = html.indexOf('data-testid="rf__edge-', at + 1);
+  return /<path class="flow-line[^>]*>/.exec(html.slice(at, next < 0 ? undefined : next))![0];
+};
+const inside = (p: { x: number; y: number }, r: Rect) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height;
+const onEdge = (p: { x: number; y: number }, r: Rect) =>
+  ((Math.abs(p.x - r.x) < 0.5 || Math.abs(p.x - r.x - r.width) < 0.5) && p.y >= r.y - 0.5 && p.y <= r.y + r.height + 0.5) ||
+  ((Math.abs(p.y - r.y) < 0.5 || Math.abs(p.y - r.y - r.height) < 0.5) && p.x >= r.x - 0.5 && p.x <= r.x + r.width + 0.5);
+
+describe("a lit part's jump buttons", () => {
+  it("are one per line with it at either end, on the line at the lit part's edge, just outside it", async () => {
+    const { full, jumps } = await laid();
+    const plan = full.parts.find((p) => p.id === "plan")!;
+    const lit = jumps("plan");
+    expect(lit.map((j) => [j.line, j.to, j.way])).toEqual([
+      ["line-0", "start", "in"],
+      ["line-1", "list", "in"],
+      ["line-2", "check", "out"],
+    ]);
+    const routes = routesOf(full);
+    for (const j of lit) {
+      const points = routes.get(j.line)!.points;
+      // The lit part's end of the line, on its edge.
+      expect(j.at).toEqual(j.end === "start" ? points[0] : points.at(-1));
+      expect(onEdge(j.at, plan), j.line).toBe(true);
+      // The button's middle on the line, JUMP.out from the edge, and so outside the part.
+      const c = buttonAt(j, 1);
+      expect(Math.hypot(c.x - j.at.x, c.y - j.at.y)).toBeCloseTo(JUMP.out);
+      expect(inside(c, plan), j.line).toBe(false);
+      // Half as far in the drawing at twice the zoom, so it is as far out on the screen.
+      expect(Math.hypot(buttonAt(j, 2).x - j.at.x, buttonAt(j, 2).y - j.at.y)).toBeCloseTo(JUMP.out / 2);
+    }
+  });
+
+  it("are filled for a line out and outlined for a line in, named by where they go, each arrow pointing the way its line runs", async () => {
+    const { jumps } = await laid();
+    const html = await drawn("plan");
+    expect(buttons(html)).toEqual(
+      jumps("plan").map((j) => ({ way: j.way, label: `${j.way === "out" ? "Jump to" : "Jump back to"} ${j.name}`, angle: arrowAngle(j) })),
+    );
+    expect(buttons(html).map((b) => b.label)).toEqual(["Jump back to A new week", "Jump back to Shopping list", "Jump to Check the plan"]);
+    for (const j of jumps("plan")) {
+      // The way the line runs: out of the lit part for a line out, into it for a line in.
+      const runs = j.way === "out" ? j.dir : { x: -j.dir.x, y: -j.dir.y };
+      const a = (arrowAngle(j) * Math.PI) / 180;
+      expect(Math.cos(a)).toBeCloseTo(runs.x);
+      expect(Math.sin(a)).toBeCloseTo(runs.y);
+    }
+    // Only the lit part has them; the check, at the other end of a line, has none.
+    const check = html.slice(html.indexOf('data-id="check"'));
+    expect(check.slice(0, check.indexOf("</svg>"))).not.toContain("flow-jump");
+    // They never start a drag or a pan.
+    expect(html.match(/class="flow-jump (in|out) nodrag nopan"/g)).toHaveLength(3);
+    // In the stylesheet: 24 pixels round, filled ink with a white arrow for a line out, white with an ink border for a line in.
+    expect(css).toMatch(/\.flow-jump \{[^}]*width: 24px; height: 24px;[^}]*border: 2px solid #16171b;[^}]*border-radius: 999px;/);
+    expect(css).toContain(".flow-jump.out { background: #16171b; color: #fff; }");
+    expect(css).toContain(".flow-jump.in { background: #fff; color: #16171b; }");
+    expect(css).toContain(".flow-jump svg { width: 12px; height: 12px; }");
+    expect(css).toContain(".flow-jump:hover, .flow-jump:focus-visible { box-shadow: 0 0 0 5px rgba(22, 23, 27, 0.18); }");
+  });
+
+  it("give no button to a line whose other end is the lit part itself, and name only what the drawing shows", async () => {
+    const loop = JSON.stringify({
+      view: "security",
+      groups: [],
+      parts: [
+        { id: "a", kind: "code", label: "Again", decider: "code" },
+        { id: "b", kind: "code", label: "Then", decider: "code" },
+      ],
+      lines: [
+        { from: "a", to: "a", kind: "flow", points: "to" },
+        { from: "a", to: "b", kind: "flow", points: "to" },
+      ],
+      comments: [],
+      places: [],
+    });
+    const { jumps } = await laid(loop);
+    expect(jumps("a").map((j) => j.to)).toEqual(["b"]);
+    // On a system's map, every button names a part or a workflow's box the map draws.
+    const map = await laid(example("bakery-map.graph.json"));
+    const drawnIds = new Set([...map.full.parts, ...map.full.scopes].map((b) => b.id));
+    for (const id of map.near.keys()) for (const j of map.jumps(id)) expect(drawnIds.has(j.to), `${id} → ${j.to}`).toBe(true);
+    expect(map.jumps("w2").map((j) => j.to).sort()).toEqual(["s1", "w2_low"]);
+  });
+
+  it("are gone when no part is lit", async () => {
+    const { full, near } = await laid();
+    const { bodies, hulls } = atServer(full);
+    const shared = { id: "t", links: new Map(), hrefs: {}, notes: notesBy(full.notes), onNote: () => {} };
+    const nodes = withJumps(litNodes(nodesOf(full, bodies, hulls, shared), undefined), undefined, [], { jump: () => {}, preview: () => {} });
+    const html = renderToStaticMarkup(<ReactFlow nodes={nodes} edges={linesOf(full, "t")} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES} width={800} height={600} />);
+    expect(html).not.toContain("flow-jump");
+    expect(near.size).toBeGreaterThan(0);
+  });
+});
+
+describe("a lit part, and the part a jump lands on", () => {
+  // A node's classes, and the classes of the box inside it.
+  const classesOf = (html: string, id: string) => {
+    const tag = new RegExp(`<div class="([^"]*)"[^>]*data-id="${id}"[^>]*>\\s*<div class="([^"]*)"`).exec(html)!;
+    return { node: tag[1].split(" "), box: tag[2].split(" ") };
+  };
+
+  it("gets no ring or outline: it is marked lit, and only the fade of what isn't connected changes", async () => {
+    const html = await drawn("plan");
+    expect(classesOf(html, "plan").node).toContain("lit");
+    expect(classesOf(html, "plan").box).toEqual(["flow-node"]);
+    // No rule outlines, rings or shadows a lit part: the stylesheet's only rules for being lit
+    // knock back what isn't.
+    const rules = [...css.replace(/\/\*[^]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, s, b]) => ({ s: s.trim(), b }));
+    const litRules = rules.filter((r) => /\.lit\b/.test(r.s.replace(/:not\(\.lit(-note)?\)/g, "")));
+    expect(litRules).toEqual([]);
+  });
+
+  it("is lit by landing on it, as hovering it would light it, and gives way to a part the pointer then lights", () => {
+    const lights = Object.assign({ hover: "plan", tap: "start", focus: "list" }, landedOn("check"));
+    expect(litOf(lights)).toBe("check");
+    expect(litOf({ ...lights, hover: "start" })).toBe("start");
+    expect(litOf({ jump: "check" })).toBe("check");
+  });
+});
+
+describe("a jump button hovered or focused", () => {
+  it("previews the line's label alone in a pill, above a copy of the part at the other end", async () => {
+    const { full, jumps } = await laid();
+    const out = jumps("plan").find((j) => j.line === "line-2")!;
+    const html = renderToStaticMarkup(<JumpPreviewCard jump={out} drawing={full} />);
+    expect(html).toBe(
+      '<span class="flow-jump-pill">back and forth</span>' +
+        '<span class="flow-jump-part flow-kind-person"><span class="flow-jump-caption">Person</span><span class="flow-jump-label">Check the plan</span></span>',
+    );
+    for (const word of ["To ", "From", "Click", "→", "←"]) expect(html).not.toContain(word);
+    // A line with no label has no pill.
+    const list = jumps("plan").find((j) => j.line === "line-1")!;
+    expect(renderToStaticMarkup(<JumpPreviewCard jump={list} drawing={full} />)).toBe(
+      '<span class="flow-jump-part flow-kind-context"><span class="flow-jump-caption">Data</span><span class="flow-jump-label">Shopping list</span></span>',
+    );
+    // A workflow's box on a map is drawn as its box is.
+    const map = await laid(example("bakery-map.graph.json"));
+    const box = map.jumps("s1").find((j) => j.to === "w2")!;
+    expect(renderToStaticMarkup(<JumpPreviewCard jump={box} drawing={map.full} />)).toMatch(
+      /<span class="flow-jump-part flow-kind-box"><span class="flow-jump-caption">Workflow<\/span><span class="flow-jump-label">[^<]+<\/span><\/span>$/,
+    );
+    // In the stylesheet: the pill dark and blurred, the part's own colours on a deep shadow, 8 pixels below the pill.
+    const pill = /\.flow-jump-pill \{([^}]*)\}/.exec(css)![1];
+    for (const set of ["margin-bottom: 8px;", "padding: 5px 12px;", "border-radius: 999px;", "background: rgba(22, 23, 27, 0.72);", "color: #fff;", "font-size: 13px;", "backdrop-filter: blur(6px);"])
+      expect(pill).toContain(set);
+    expect(css).toMatch(/\.flow-jump-part \{[^}]*border-radius: 12px;[^}]*box-shadow: 0 4px 10px rgba\(22, 23, 27, 0.18\), 0 22px 48px rgba\(22, 23, 27, 0.38\);/);
+    expect(css).toContain(".flow-jump-label { font-size: 16px;");
+    expect(css).toContain(".flow-jump-part.flow-kind-person { background: var(--person-fill); border-color: var(--person-line); }");
+  });
+
+  it("hides, for a line in, that line's arrowhead where it meets the lit part, and puts it back after", async () => {
+    const { jumps } = await laid();
+    const week = jumps("plan").find((j) => j.line === "line-0")!;
+    expect(lineAt(await drawn("plan"), "line-0")).toContain("marker-end=");
+    expect(lineAt(await drawn("plan", week), "line-0")).not.toContain("marker-end=");
+    // The other lines keep theirs.
+    expect(lineAt(await drawn("plan", week), "line-2")).toContain("marker-end=");
+    // A line out keeps its arrowhead while previewed.
+    const out = jumps("plan").find((j) => j.line === "line-2")!;
+    expect(lineAt(await drawn("plan", out), "line-2")).toBe(lineAt(await drawn("plan"), "line-2"));
+  });
+
+  it("sits below the button for a line out, above it for a line running up out of the lit part, and inside the map", () => {
+    const size = { width: 160, height: 80 };
+    const frame = { width: 800, height: 600 };
+    const jump = (way: "in" | "out", dir: { x: number; y: number }) => ({ way, dir }) as Jump;
+    const gap = JUMP.button / 2 + JUMP.gap;
+    expect(previewAt({ x: 300, y: 200 }, size, frame, jump("out", { x: 0, y: 1 }))).toEqual({ x: 220, y: 200 + gap });
+    // A line in from above: above the button, centred on the line, clear of the lit part below.
+    expect(previewAt({ x: 300, y: 300 }, size, frame, jump("in", { x: 0, y: -1 }))).toEqual({ x: 220, y: 300 - gap - 80 });
+    // A line out of the side: below the button.
+    expect(previewAt({ x: 300, y: 200 }, size, frame, jump("out", { x: 1, y: 0 }))).toEqual({ x: 220, y: 200 + gap });
+    // Kept inside the frame, JUMP.margin from its edges.
+    expect(previewAt({ x: 10, y: 590 }, size, frame, jump("out", { x: 0, y: 1 }))).toEqual({ x: JUMP.margin, y: 600 - JUMP.margin - 80 });
+  });
+
+  it("never covers the lit part, for the lines of a real drawing", async () => {
+    const { full, jumps } = await laid();
+    const plan = full.parts.find((p) => p.id === "plan")!;
+    const frame = { width: 2000, height: 2000 };
+    for (const j of jumps("plan")) {
+      const at = previewAt(buttonAt(j, 1), { width: 120, height: 60 }, frame, j);
+      const overlaps = at.x < plan.x + plan.width && at.x + 120 > plan.x && at.y < plan.y + plan.height && at.y + 60 > plan.y;
+      expect(overlaps, j.line).toBe(false);
+    }
+  });
+});
+
+describe("activating a jump button", () => {
+  it("centres the part at the other end, keeping the zoom", () => {
+    const box = { x: 100, y: 200, width: 100, height: 50 };
+    expect(jumpView({ x: 0, y: 0, zoom: 1.5 }, box, { width: 800, height: 600 })).toEqual({ zoom: 1.5, x: 400 - 150 * 1.5, y: 300 - 225 * 1.5 });
+  });
+
+  it("zooms out just enough to fit a part that wouldn't fit", () => {
+    const wide = { x: 0, y: 0, width: 1520, height: 50 };
+    const v = jumpView({ x: 0, y: 0, zoom: 1 }, wide, { width: 800, height: 600 });
+    // The room the frame leaves a fitted drawing, 760 pixels across.
+    expect(v.zoom).toBeCloseTo(0.5);
+    expect(v.x + (wide.x + wide.width / 2) * v.zoom).toBeCloseTo(400);
+  });
+
+  it("moves in one quick ease out, or at once when the reader asks for less motion", () => {
+    const eased = jumpMotion(false);
+    expect(eased.duration).toBe(JUMP.duration);
+    expect(JUMP.duration).toBe(400);
+    expect(eased.ease!(0)).toBe(0);
+    expect(eased.ease!(1)).toBe(1);
+    expect(eased.ease!(0.5)).toBeGreaterThan(0.5);
+    expect(jumpMotion(true)).toEqual({ duration: 0 });
+  });
+});
+
+describe("Back", () => {
+  const stop = (name: string): Stop => ({ view: { x: name.length, y: 0, zoom: 1 }, lit: name, name });
+
+  it("is disabled and grey with nothing to go back to", () => {
+    const html = renderToStaticMarkup(<BackControl onBack={() => {}} />);
+    expect(html).toMatch(/^<span class="flow-back"><button type="button" class="flow-back-button" aria-label="Back, nothing to go back to" disabled="">/);
+    expect(html).not.toContain("flow-back-tip");
+    expect(css).toContain(".flow-pills .flow-back-button:disabled { color: #9ba1ac; background: transparent; cursor: default; }");
+  });
+
+  it("after a jump, names where it goes back to, with a tooltip above the pill", () => {
+    const html = renderToStaticMarkup(<BackControl to="Plan the week's dinners" onBack={() => {}} />);
+    expect(html).toContain('aria-label="Back to Plan the week&#x27;s dinners"');
+    expect(html).not.toContain("disabled");
+    expect(html).toContain('<span class="flow-back-tip" aria-hidden="true">Back to <strong>Plan the week&#x27;s dinners</strong> <kbd>⌫</kbd></span>');
+    expect(css).toContain(".flow-pills .flow-back-button:not(:disabled) { background: #eef0f3; color: var(--ink); }");
+  });
+
+  it("walks back over several jumps, each to the view and the part lit before it, keeping a short history", () => {
+    let h: Stop[] = [];
+    h = jumped(h, stop("a"));
+    h = jumped(h, stop("bb"));
+    expect(h.at(-1)).toEqual(stop("bb"));
+    h = h.slice(0, -1);
+    expect(h.at(-1)).toEqual(stop("a"));
+    for (let i = 0; i < 30; i++) h = jumped(h, stop("x".repeat(i + 1)));
+    expect(h).toHaveLength(JUMP.history);
+    expect(h.at(-1)).toEqual(stop("x".repeat(30)));
+  });
+
+  it("is what Backspace does too", () => {
+    expect(goesBack("Backspace")).toBe(true);
+    for (const key of ["Enter", " ", "Delete", "b", "ArrowLeft"]) expect(goesBack(key)).toBe(false);
+  });
+});
