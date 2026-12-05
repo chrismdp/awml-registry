@@ -40,7 +40,7 @@ import {
 } from "./drawing";
 import { LabelGraphic, LineGraphic, NoteIcon, NOTE_R, PartGraphic, roundedPath, ScopeGraphic } from "./Graphic";
 import type { Inset } from "../viewport";
-import { arrowAngle, buttonAt, JUMP, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "./jumps";
+import { arrowAngle, buttonsAt, JUMP, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "./jumps";
 import { startPhysics, type Body, type Physics } from "./physics";
 import { clickOf, DRAG, Gesture, hrefOf, Press, tapOf } from "../links";
 import { notesBy, wholeNotes } from "./StaticDrawing";
@@ -495,7 +495,7 @@ function Canvas(p: FlowCanvasProps) {
         light({ drag: undefined });
       }}
     >
-      {previewing && <JumpPreview key={previewing.line} jump={previewing} drawing={drawing} />}
+      {previewing && lit !== undefined && <JumpPreview key={previewing.line} jump={previewing} jumps={jumps} lit={lit} drawing={drawing} />}
     </ReactFlow>
   );
 }
@@ -788,14 +788,15 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
 }
 
 // The lit part's jump buttons (#137), each on its line JUMP.out from the part's
-// edge, the same size on the screen whatever the zoom: filled for a line out
+// edge, spread on a side where they crowd (buttonsAt), the same size on the screen whatever the zoom: filled for a line out
 // and outlined for a line in, its arrow the way the line runs. They are the
 // part's own, so the pointer or the focus on one keeps the part lit, and they
 // never drag it or pan. `origin` is where the part is in the drawing.
 function JumpButtons({ jumps, on, origin }: { jumps: Jump[]; on: JumpOn; origin: Point }) {
   const zoom = useStore((s) => s.transform[2]);
+  const middles = buttonsAt(jumps, zoom);
   return jumps.map((j) => {
-    const at = buttonAt(j, zoom);
+    const at = middles.get(j.line)!;
     return (
       <button
         key={j.line}
@@ -839,10 +840,11 @@ export function JumpPreviewCard({ jump, drawing }: { jump: Jump; drawing: Drawin
   );
 }
 
-// A jump's preview, floating over the map by its button, and kept inside it
-// (previewAt). It is measured once drawn, and shown once placed.
-function JumpPreview({ jump, drawing }: { jump: Jump; drawing: Drawing }) {
+// A jump's preview, floating over the map by its button, kept inside it and
+// off the lit part (previewAt). It is measured once drawn, and shown once placed.
+function JumpPreview({ jump, jumps, lit, drawing }: { jump: Jump; jumps: Jump[]; lit: string; drawing: Drawing }) {
   const view = useViewport();
+  const flow = useReactFlow();
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
   const ref = useRef<HTMLDivElement>(null);
@@ -851,8 +853,11 @@ function JumpPreview({ jump, drawing }: { jump: Jump; drawing: Drawing }) {
     const el = ref.current;
     if (el) setSize({ width: el.offsetWidth, height: el.offsetHeight });
   }, []);
-  const b = buttonAt(jump, view.zoom);
-  const at = size && previewAt({ x: b.x * view.zoom + view.x, y: b.y * view.zoom + view.y }, size, { width, height }, jump);
+  const b = buttonsAt(jumps, view.zoom).get(jump.line)!;
+  const n = flow.getInternalNode(lit);
+  const box = n && { ...n.internals.positionAbsolute, width: n.measured.width ?? n.width ?? 0, height: n.measured.height ?? n.height ?? 0 };
+  const part = box ? { x: box.x * view.zoom + view.x, y: box.y * view.zoom + view.y, width: box.width * view.zoom, height: box.height * view.zoom } : { x: 0, y: 0, width: 0, height: 0 };
+  const at = size && previewAt({ x: b.x * view.zoom + view.x, y: b.y * view.zoom + view.y }, size, { width, height }, jump, part);
   return (
     <div ref={ref} className="flow-jump-preview" aria-hidden="true" style={at ? { left: at.x, top: at.y } : { visibility: "hidden" }}>
       <JumpPreviewCard jump={jump} drawing={drawing} />

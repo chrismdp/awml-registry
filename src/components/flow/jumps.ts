@@ -7,10 +7,10 @@ import type { Drawing, Point, Rect, Route } from "./drawing";
 // buttons and the preview are drawn in FlowCanvas.tsx, and Back in Drawing.tsx.
 
 // A button's size and how far its middle sits out from the lit part's edge,
-// on the screen; the gap between it and its preview, and the preview's least
+// on the screen, and how far apart the middles of two on one side keep; the gap between it and its preview, and the preview's least
 // distance from the frame's edges; how long the camera takes; how long a
 // touch shows the preview before it jumps; and how many jumps Back keeps.
-export const JUMP = { button: 24, out: 12, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
+export const JUMP = { button: 24, out: 12, apart: 28, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
 
 // A jump along one of the lit part's lines to the part at its other end,
 // `to`, named `name`: "out" when the line runs out of the lit part, "in" when
@@ -65,6 +65,36 @@ export function jumpsOf(d: Pick<Drawing, "parts" | "scopes" | "lines">, lit: str
 // on the screen out from the lit part's edge.
 export const buttonAt = (j: Pick<Jump, "at" | "dir">, zoom: number): Point => ({ x: j.at.x + (j.dir.x * JUMP.out) / zoom, y: j.at.y + (j.dir.y * JUMP.out) / zoom });
 
+// Every jump button's middle, by line, in the drawing, at `zoom`: each at
+// buttonAt, except that buttons on one side of the lit part keep their middles
+// JUMP.apart apart on the screen, so none covers another when lines meet the
+// part close together, or the zoom is low. A crowded run of buttons spreads
+// along the side, in the order of its lines, about where they meet the part.
+export function buttonsAt(jumps: Pick<Jump, "line" | "at" | "dir">[], zoom: number): Map<string, Point> {
+  const at = new Map(jumps.map((j) => [j.line, buttonAt(j, zoom)]));
+  const space = JUMP.apart / zoom;
+  const sideOf = (d: Point) => (Math.abs(d.y) >= Math.abs(d.x) ? (d.y < 0 ? "top" : "bottom") : d.x < 0 ? "left" : "right");
+  const sides = new Map<string, string[]>();
+  for (const j of jumps) sides.set(sideOf(j.dir), [...(sides.get(sideOf(j.dir)) ?? []), j.line]);
+  for (const [side, lines] of sides) {
+    const axis = side === "top" || side === "bottom" ? "x" : "y";
+    const along = lines.map((line) => ({ line, p: at.get(line)![axis] })).sort((a, b) => a.p - b.p);
+    // Runs of buttons, each spaced evenly from its start, centred where its lines meet the part.
+    const runs: { items: typeof along; start: number }[] = [];
+    for (const item of along) {
+      runs.push({ items: [item], start: item.p });
+      while (runs.length > 1) {
+        const [a, b] = runs.slice(-2);
+        if (a.start + a.items.length * space <= b.start) break;
+        const items = [...a.items, ...b.items];
+        runs.splice(-2, 2, { items, start: items.reduce((sum, it, k) => sum + it.p - k * space, 0) / items.length });
+      }
+    }
+    for (const run of runs) run.items.forEach((it, k) => (at.get(it.line)![axis] = run.start + k * space));
+  }
+  return at;
+}
+
 // Which way a button's arrow points, in degrees from pointing right: the way
 // its line runs, out of the lit part or into it, to a hundredth of a degree.
 export function arrowAngle(j: Pick<Jump, "way" | "dir">) {
@@ -74,16 +104,22 @@ export function arrowAngle(j: Pick<Jump, "way" | "dir">) {
 
 // Where a preview of `size` goes in the frame, its top left, for the button
 // whose middle is at `button` in the frame: centred on it, just below it, or
-// just above it when its line runs up out of the lit part, so it never covers
-// the part the reader is on; and inside the frame.
-export function previewAt(button: Point, size: Size, frame: Size, j: Pick<Jump, "dir">): Point {
+// just above it when its line runs up out of the lit part, and inside the
+// frame. It never covers `part`, the lit part, in the frame: where it would,
+// it drops below the part, or rises above it, still centred on the button.
+// It goes the other way only when there is no room in the frame for it.
+export function previewAt(button: Point, size: Size, frame: Size, j: Pick<Jump, "dir">, part: Rect): Point {
   const gap = JUMP.button / 2 + JUMP.gap;
-  const above = Math.abs(j.dir.y) >= Math.abs(j.dir.x) && j.dir.y < 0;
+  const up = Math.abs(j.dir.y) >= Math.abs(j.dir.x) && j.dir.y < 0;
   const inside = (at: number, length: number, room: number) => Math.max(JUMP.margin, Math.min(at, room - JUMP.margin - length));
-  return {
-    x: inside(button.x - size.width / 2, size.width, frame.width),
-    y: inside(above ? button.y - gap - size.height : button.y + gap, size.height, frame.height),
-  };
+  const x = inside(button.x - size.width / 2, size.width, frame.width);
+  const across = x < part.x + part.width && x + size.width > part.x;
+  const below = Math.max(button.y + gap, across ? part.y + part.height + JUMP.gap : -Infinity);
+  const above = Math.min(button.y - gap - size.height, across ? part.y - JUMP.gap - size.height : Infinity);
+  const roomBelow = below + size.height <= frame.height - JUMP.margin;
+  const roomAbove = above >= JUMP.margin;
+  const y = up ? (roomAbove || !roomBelow ? above : below) : roomBelow || !roomAbove ? below : above;
+  return { x, y: inside(y, size.height, frame.height) };
 }
 
 // The view a jump lands on: `box`, the part at the other end, centred in the

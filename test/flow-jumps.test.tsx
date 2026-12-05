@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BackControl } from "@/components/Drawing";
 import { connections, type Drawing, type Rect } from "@/components/flow/drawing";
 import { bareLines, EDGE_TYPES, JumpPreviewCard, landOn, linesOf, litLines, litNodes, litOf, NODE_TYPES, nodesOf, withJumps, type Lights } from "@/components/flow/FlowCanvas";
-import { arrowAngle, buttonAt, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, type History, type Jump, type Stop } from "@/components/flow/jumps";
+import { arrowAngle, buttonAt, buttonsAt, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, type History, type Jump, type Stop } from "@/components/flow/jumps";
 import { atServer } from "@/components/flow/physics";
 import { notesBy } from "@/components/flow/StaticDrawing";
 import { layOut } from "@/server/drawing";
@@ -281,24 +281,64 @@ describe("a jump button hovered or focused", () => {
     const frame = { width: 800, height: 600 };
     const jump = (way: "in" | "out", dir: { x: number; y: number }) => ({ way, dir }) as Jump;
     const gap = JUMP.button / 2 + JUMP.gap;
-    expect(previewAt({ x: 300, y: 200 }, size, frame, jump("out", { x: 0, y: 1 }))).toEqual({ x: 220, y: 200 + gap });
+    // A lit part above the button, its bottom JUMP.out above the button's middle.
+    expect(previewAt({ x: 300, y: 200 }, size, frame, jump("out", { x: 0, y: 1 }), { x: 250, y: 120, width: 100, height: 68 })).toEqual({ x: 220, y: 200 + gap });
     // A line in from above: above the button, centred on the line, clear of the lit part below.
-    expect(previewAt({ x: 300, y: 300 }, size, frame, jump("in", { x: 0, y: -1 }))).toEqual({ x: 220, y: 300 - gap - 80 });
-    // A line out of the side: below the button.
-    expect(previewAt({ x: 300, y: 200 }, size, frame, jump("out", { x: 1, y: 0 }))).toEqual({ x: 220, y: 200 + gap });
-    // Kept inside the frame, JUMP.margin from its edges.
-    expect(previewAt({ x: 10, y: 590 }, size, frame, jump("out", { x: 0, y: 1 }))).toEqual({ x: JUMP.margin, y: 600 - JUMP.margin - 80 });
+    expect(previewAt({ x: 300, y: 300 }, size, frame, jump("in", { x: 0, y: -1 }), { x: 250, y: 312, width: 100, height: 68 })).toEqual({ x: 220, y: 300 - gap - 80 });
+    // Kept inside the frame, JUMP.margin from its edges, and above the button when there's no room below it.
+    expect(previewAt({ x: 10, y: 300 }, size, frame, jump("out", { x: 0, y: 1 }), { x: -40, y: 220, width: 100, height: 68 })).toEqual({ x: JUMP.margin, y: 300 + gap });
+    expect(previewAt({ x: 300, y: 560 }, size, frame, jump("out", { x: 1, y: 0 }), { x: 100, y: 520, width: 188, height: 68 })).toEqual({ x: 220, y: 520 - JUMP.gap - 80 });
   });
 
-  it("never covers the lit part, for the lines of a real drawing", async () => {
+  it("drops below the lit part, still centred on the button, for a line out of its side", () => {
+    const size = { width: 160, height: 80 };
+    const frame = { width: 800, height: 600 };
+    // The line leaves the part's right side 40px above its bottom.
+    const part = { x: 188, y: 160, width: 100, height: 80 };
+    const at = previewAt({ x: 300, y: 200 }, size, frame, { dir: { x: 1, y: 0 } }, part);
+    expect(at).toEqual({ x: 220, y: part.y + part.height + JUMP.gap });
+    // A line out of the left side, with no room below in the frame: above the part instead.
+    const low = { x: 512, y: 480, width: 100, height: 80 };
+    expect(previewAt({ x: 500, y: 520 }, size, frame, { dir: { x: -1, y: 0 } }, low)).toEqual({ x: 420, y: low.y - JUMP.gap - 80 });
+  });
+
+  it("never covers the lit part, for the lines of a real drawing, nor for lines out of its sides", async () => {
     const { full, jumps } = await laid();
     const plan = full.parts.find((p) => p.id === "plan")!;
     const frame = { width: 2000, height: 2000 };
-    for (const j of jumps("plan")) {
-      const at = previewAt(buttonAt(j, 1), { width: 120, height: 60 }, frame, j);
+    const sides = [
+      { line: "side-right", at: { x: plan.x + plan.width, y: plan.y + 20 }, dir: { x: 1, y: 0 } },
+      { line: "side-left", at: { x: plan.x, y: plan.y + plan.height / 2 }, dir: { x: -1, y: 0 } },
+    ] as Jump[];
+    for (const j of [...jumps("plan"), ...sides]) {
+      const at = previewAt(buttonAt(j, 1), { width: 120, height: 60 }, frame, j, plan);
       const overlaps = at.x < plan.x + plan.width && at.x + 120 > plan.x && at.y < plan.y + plan.height && at.y + 60 > plan.y;
       expect(overlaps, j.line).toBe(false);
     }
+  });
+});
+
+describe("jump buttons on one side of the lit part", () => {
+  // Two lines into a part's top, 14px apart, as the server spaces them.
+  const two = [
+    { line: "a", at: { x: 100, y: 50 }, dir: { x: 0, y: -1 } },
+    { line: "b", at: { x: 114, y: 50 }, dir: { x: 0, y: -1 } },
+  ];
+  it("keep their middles JUMP.apart apart on the screen, in their lines' order, at a zoom below 1", () => {
+    for (const zoom of [1, 0.5, 0.25]) {
+      const at = buttonsAt(two, zoom);
+      const a = at.get("a")!;
+      const b = at.get("b")!;
+      expect((b.x - a.x) * zoom).toBeCloseTo(JUMP.apart);
+      // Spread about where the lines meet the part, and still JUMP.out above it.
+      expect((a.x + b.x) / 2).toBeCloseTo(107);
+      expect(a.y).toBeCloseTo(50 - JUMP.out / zoom);
+    }
+  });
+  it("stay on their lines when they don't crowd, and on other sides don't move each other", () => {
+    const apart = [...two.slice(0, 1), { line: "c", at: { x: 200, y: 50 }, dir: { x: 0, y: -1 } }, { line: "d", at: { x: 104, y: 120 }, dir: { x: 0, y: 1 } }];
+    const at = buttonsAt(apart, 1);
+    for (const j of apart) expect(at.get(j.line)).toEqual(buttonAt(j, 1));
   });
 });
 
