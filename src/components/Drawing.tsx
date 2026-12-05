@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { PartLink } from "@/server/part-links";
 import type { Drawings, Note, Rect } from "./flow/drawing";
 import type { FlowApi, FlowCanvasProps } from "./flow/FlowCanvas";
@@ -221,15 +221,28 @@ export function Drawing({
         </button>
       </div>
       <div className="flow-controls flow-zoom-controls">
-        <div className="flow-pills flow-zoom">
-          <Control label="Zoom in" onClick={() => api.current?.zoomBy(STEP)}>
-            +
-          </Control>
+        <div className="flow-pills flow-zoom" role="group" aria-label="Map controls">
           <Control label="Zoom out" onClick={() => api.current?.zoomBy(1 / STEP)}>
             −
           </Control>
+          <Control label="Show at 100%" onClick={() => api.current?.actualSize()}>
+            100%
+          </Control>
+          <Control label="Zoom in" onClick={() => api.current?.zoomBy(STEP)}>
+            +
+          </Control>
+          <span className="flow-zoom-rule" aria-hidden="true" />
           <Control label="Fit the whole drawing" onClick={() => api.current?.fit()}>
-            Fit
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <path
+                d="M2.5 6.5 V2.5 H6.5 M11.5 2.5 H15.5 V6.5 M15.5 11.5 V15.5 H11.5 M6.5 15.5 H2.5 V11.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </Control>
         </div>
       </div>
@@ -239,7 +252,7 @@ export function Drawing({
   );
 }
 
-function Control({ label, onClick, children }: { label: string; onClick: () => void; children: string }) {
+function Control({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}>
       {children}

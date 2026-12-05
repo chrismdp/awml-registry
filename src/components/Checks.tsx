@@ -107,6 +107,28 @@ export function ChecksMark({ files }: { files: CheckedFile[] }) {
   );
 }
 
+// What checking found, as a badge in a page's header bar (#135): "No
+// mistakes" with a tick, or how many mistakes make a file invalid, or beside a
+// warning mark how many errors its drawing draws red.
+export function ChecksBadge({ files }: { files: CheckedFile[] }) {
+  const mistakes = mistakesIn(files);
+  const errors = errorsIn(files);
+  if (mistakes > 0) return <span className="badge bad">{count(mistakes, "mistake", "mistakes")}</span>;
+  if (errors > 0)
+    return (
+      <span className="badge error">
+        <WarningMark />
+        {count(errors, "error", "errors")}
+      </span>
+    );
+  return (
+    <span className="badge good">
+      <Tick />
+      No mistakes
+    </span>
+  );
+}
+
 // What a check's result says beside its name.
 function Result({ row }: { row: CheckRow }) {
   if (row.listed?.result === "skipped") return <span className="badge skipped">Skipped</span>;

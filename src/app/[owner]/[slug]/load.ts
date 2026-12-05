@@ -5,7 +5,7 @@ import type { Db } from "@/db/client";
 import { engine, type ListedCheck } from "@/engine";
 import { asRead } from "@/server/as-read";
 import { refPath, refsAsSeen } from "@/server/refs";
-import { awmlOf, implementationsOf, partKinds } from "@/server/awml-file";
+import { awmlOf, implementationsOf, partKinds, readYaml } from "@/server/awml-file";
 import { followOldName, isPageView, pageContext, underOwner, workflowPath, type PageView } from "@/server/page";
 import { drawingsOf } from "@/server/drawing";
 import { whereItCanRun, type JudgedPlatform } from "@/server/fit";
@@ -86,6 +86,9 @@ export async function versionProps(
     return r && "file" in r ? r.file : undefined;
   };
   const implementations = workflow ? implementationsOf(readFile("workflow") ?? workflow) : [];
+  // The workflow's description, as the engine reads its file, the first a
+  // version stored before has that can be read (#135).
+  const about = readYaml(names.map(readFile).find((f) => f !== undefined) ?? "")?.description;
   if (implementation !== undefined && !implementations.some((i) => i.id === implementation)) notFound();
 
   if ((asked === "security" || asked === "platform") && !views.includes(asked)) notFound();
@@ -199,6 +202,7 @@ export async function versionProps(
     owner: v.owner,
     slug: v.slug,
     title: v.title,
+    description: typeof about === "string" ? about : "",
     visibility: v.visibility,
     number: v.number,
     forked: v.forked,

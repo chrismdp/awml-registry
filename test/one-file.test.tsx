@@ -307,7 +307,9 @@ describe("an invalid file and a drawing with errors", () => {
     expect(shown).toContain(
       `Errors are lines that break a rule, drawn in red. They don't make the file invalid. ${redLineErrors[1]}`,
     );
-    expect(checks.match(/<span class="badge error"><svg class="warning-mark"/g)).toHaveLength(2);
+    // Each check's result, and the header bar's badge (#135).
+    expect(checks.match(/<span class="badge error"><svg class="warning-mark"/g)).toHaveLength(3);
+    expect(/<header class="wf-bar">[^]*?<\/header>/.exec(checks)![0]).toMatch(/<span class="badge error"><svg class="warning-mark"[^]*?<\/svg>2 errors<\/span>/);
     expect(shown).not.toContain("mistake");
   });
 
@@ -421,14 +423,15 @@ describe("a workflow's page", () => {
     expect(text(platform.html)).toContain(`awml push ${o}/dinners workflow.yaml`);
   });
 
-  it("orders the side panel as every workflow page does", async () => {
+  it("orders the Info panel as every workflow page does (#135)", async () => {
     const ana = await person("ana");
     const o = ana.username;
     await push(o, "dinners", { token: ana.token }, { workflow: dinners });
     await push(o, "dinners", { token: ana.token }, { workflow: twoPlaces });
     for (const page of [WorkflowPage, WorkflowPlatformPage]) {
-      const shown = text((await renderPage(page, { owner: o, slug: "dinners" })).html);
-      const at = ["Who decides", "Outside actions", "Leaves its scope", "Change it", "Everything in it"].map((h) =>
+      const html = (await renderPage(page, { owner: o, slug: "dinners" })).html;
+      const shown = text(/<aside id="info-panel"[^]*?<\/aside>/.exec(html)![0]);
+      const at = ["Who decides", "Outside actions", "Leaves its scope", "Everything in it"].map((h) =>
         shown.indexOf(h),
       );
       expect(at.every((i) => i >= 0), String(at)).toBe(true);

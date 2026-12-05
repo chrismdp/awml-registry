@@ -66,15 +66,17 @@ describe("a workflow's drawing", () => {
     expect(html).not.toContain("react-flow");
   });
 
-  it("has Flow only and the zoom buttons in its corners, which a browser without scripts doesn't show, and no choice of layout (#78)", async () => {
+  it("has Flow only and the map controls in its corners, which a browser without scripts doesn't show, and no choice of layout (#78, #135)", async () => {
     const owner = await pushed("dinners", dinners);
     const { html } = await renderPage(WorkflowPage, { owner, slug: "dinners" });
-    const figure = /<figure[^]*?<\/figure>/.exec(html)![0];
+    // The frame alone, without the Info panel the figure also holds.
+    const figure = /<figure[^]*?<\/figure>/.exec(html)![0].replace(/<aside id="info-panel"[^]*?<\/aside>/, "");
     expect(buttons(figure)).toEqual([
       { text: "Flow only", role: undefined, checked: "false", label: undefined, title: undefined },
-      { text: "+", label: "Zoom in", title: "Zoom in", role: undefined, checked: undefined },
       { text: "−", label: "Zoom out", title: "Zoom out", role: undefined, checked: undefined },
-      { text: "Fit", label: "Fit the whole drawing", title: "Fit the whole drawing", role: undefined, checked: undefined },
+      { text: "100%", label: "Show at 100%", title: "Show at 100%", role: undefined, checked: undefined },
+      { text: "+", label: "Zoom in", title: "Zoom in", role: undefined, checked: undefined },
+      { text: "", label: "Fit the whole drawing", title: "Fit the whole drawing", role: undefined, checked: undefined },
     ]);
     expect(figure).not.toContain("radiogroup");
     expect(css).toContain("@media (scripting: none) { .flow-controls { display: none; } }");
