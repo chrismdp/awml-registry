@@ -1,6 +1,6 @@
 {
-  "tag": "v0.11.1",
-  "commit": "c1ef7b67072e4749f9c918f518eb09432eb51320",
+  "tag": "v0.11.2",
+  "commit": "679fde3f59d04915eba3f75c11ea47dc3c2d1a14",
   "go": {
     "version": "go1.22.12",
     "sha256": {
@@ -11,8 +11,8 @@
     }
   },
   "sha256": {
-    "awml.js": "390bd97cc624c2df180acf33bf1fa4f71e892adfd2053553d9c1b622bf3dc83a",
-    "awml.wasm": "cfaea0edcf22d0bc72bde4ecbb501f107548ef581b0a8b86a936846a81823320",
+    "awml.js": "7465184131826bf58435a09af547301659c52522123aa336784fe4936bd430a5",
+    "awml.wasm": "217a37df3e6bf80c82798e6fc952f010214912285bd41409c4785e4098fd53d0",
     "wasm_exec.js": "45ce9dfe7211247544ab6f4268eb8cb5b6f3d5ae602dc3b51447b7eada99c229"
   }
 }
