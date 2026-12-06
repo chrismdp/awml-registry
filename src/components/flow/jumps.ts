@@ -71,26 +71,46 @@ export const buttonAt = (j: Pick<Jump, "at" | "dir">, zoom: number): Point => ({
 // each on its line at buttonAt (#142). Where lines meet one side of the lit
 // part closer together than JUMP.apart on the screen, a button for each would
 // crowd, and moving them apart along the side took them off their lines, most
-// of all zoomed out. So along each side, in order, a line gets a button only
-// when it meets the part at least JUMP.apart on the screen from the last line
-// that got one: zoomed in, every line has its button; zoomed out, fewer do, and
-// each one shown is on its line.
+// of all zoomed out. So a line gets a button only where it meets the part at
+// least JUMP.apart on the screen from every other line on that side with one:
+// zoomed in, every line has its button; zoomed out, fewer do, and each one
+// shown is on its line. Zooming in only ever adds buttons (spacings).
 export function buttonsAt(jumps: Pick<Jump, "line" | "at" | "dir">[], zoom: number): Map<string, Point> {
   const space = JUMP.apart / zoom;
+  const room = spacings(jumps);
+  const at = new Map<string, Point>();
+  for (const j of jumps) if (room.get(j.line)! >= space - 1e-9) at.set(j.line, buttonAt(j, zoom));
+  return at;
+}
+
+// For each line, the most room between buttons, in the drawing, at which it
+// still has one. On each side, the first line along it comes first, with all
+// the room there is; then, again and again, the line furthest from those
+// before it, the first along the side on a tie, with that distance as its
+// room. So the buttons shown at any spacing are spread along the side, each at
+// least that far from the rest, and a closer spacing only adds to them.
+function spacings(jumps: Pick<Jump, "line" | "at" | "dir">[]): Map<string, number> {
   const sideOf = (d: Point) => (Math.abs(d.y) >= Math.abs(d.x) ? (d.y < 0 ? "top" : "bottom") : d.x < 0 ? "left" : "right");
   const sides = new Map<string, typeof jumps>();
   for (const j of jumps) sides.set(sideOf(j.dir), [...(sides.get(sideOf(j.dir)) ?? []), j]);
-  const at = new Map<string, Point>();
+  const room = new Map<string, number>();
   for (const [side, lines] of sides) {
     const axis = side === "top" || side === "bottom" ? "x" : "y";
-    let last = -Infinity;
-    for (const j of [...lines].sort((a, b) => a.at[axis] - b.at[axis])) {
-      if (j.at[axis] - last < space - 1e-9) continue;
-      last = j.at[axis];
-      at.set(j.line, buttonAt(j, zoom));
+    const left = [...lines].sort((a, b) => a.at[axis] - b.at[axis]);
+    const chosen: number[] = [];
+    while (left.length) {
+      let best = 0;
+      let far = -1;
+      left.forEach((j, k) => {
+        const d = chosen.length ? Math.min(...chosen.map((p) => Math.abs(j.at[axis] - p))) : Infinity;
+        if (d > far) [best, far] = [k, d];
+      });
+      const [j] = left.splice(best, 1);
+      chosen.push(j.at[axis]);
+      room.set(j.line, far);
     }
   }
-  return at;
+  return room;
 }
 
 // Where the pointer keeps the lit part lit while its buttons show (#142): the

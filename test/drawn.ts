@@ -33,7 +33,7 @@ export function drawing(html: string) {
 type Doc = {
   scopes?: { id: string; in?: string }[];
   parts: { id: string; kind: string; label: string }[];
-  lines: { from: string; to: string; kind: string; label?: string }[];
+  lines: { from: string; to: string; kind: string; label?: string; widens?: string[] }[];
   implementations?: Record<string, { blocks: { id: string; in?: string }[] }>;
 };
 
@@ -48,7 +48,7 @@ export function expected(file: string, implementation?: string) {
   return {
     scopes: scopes.map((s) => placed(s.id, s.in)).sort(),
     parts: byId(Object.fromEntries(doc.parts.filter((p) => p.kind !== "comment").map((p) => [p.id, squash(p.label)]))),
-    lines: new Set(doc.lines.filter((l) => l.kind !== "tie" && l.kind !== "hidden").map((l) => JSON.stringify([l.from, l.to, l.kind, l.label !== undefined]))).size,
+    lines: new Set(doc.lines.filter((l) => l.kind !== "tie" && l.kind !== "hidden").map((l) => JSON.stringify([l.from, l.to, l.kind, Boolean(l.label || l.widens?.length)]))).size,
   };
 }
 

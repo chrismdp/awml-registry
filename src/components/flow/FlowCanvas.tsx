@@ -437,7 +437,7 @@ function Canvas(p: FlowCanvasProps) {
   };
   const onAuxClick = (e: MouseEvent) => {
     const id = (e.target as Element).closest(".react-flow__node")?.getAttribute("data-id");
-    if (e.button !== 1 || !id || (!shared.links.has(id) && !hrefOf(shared.hrefs, id))) return;
+    if (e.button !== 1 || !id || (e.target as Element).closest(".flow-jump-zone") || (!shared.links.has(id) && !hrefOf(shared.hrefs, id))) return;
     e.preventDefault();
     p.onFollow(id, e);
   };
