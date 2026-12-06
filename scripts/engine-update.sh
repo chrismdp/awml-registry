@@ -34,9 +34,10 @@ pin pin "$tag" "$commit" "$src"
 wrapper_of "$src" > "$out/awml.js"
 AWML_SOURCE_DIR="$src" bash "$root/scripts/engine-build.sh" --record
 
-# The native CLI, from the same source and with the same Go.
+# The native CLI, from the same source and with the same Go. macOS won't start
+# a program with no UUID, which -B gobuildid gives it.
 go=$(pin go)
-(cd "$src" && GOTOOLCHAIN=local "$go" build -trimpath -ldflags="-X main.version=${tag#v}" -o "$tmp/awml" ./cmd/awml)
+(cd "$src" && GOTOOLCHAIN=local "$go" build -trimpath -ldflags="-B gobuildid -X main.version=${tag#v}" -o "$tmp/awml" ./cmd/awml)
 
 # What the native CLI says, for the tests to compare against: a 0.11 workflow,
 # its graph as its design and as its home implementation; AWML's own invalid
