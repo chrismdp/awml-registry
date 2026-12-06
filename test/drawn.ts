@@ -33,19 +33,20 @@ export function drawing(html: string) {
 type Doc = {
   scopes?: { id: string; in?: string }[];
   parts: { id: string; kind: string; label: string }[];
-  lines: { kind: string }[];
+  lines: { from: string; to: string; kind: string; label?: string }[];
   implementations?: Record<string, { blocks: { id: string; in?: string }[] }>;
 };
 
 // What a 0.11 file draws: its design's scopes, or the blocks of the implementation named; every
-// part but a comment, which is a note on what it is tied to; and every line but a tie or a hidden one.
+// part but a comment, which is a note on what it is tied to; and every line but a tie or a hidden
+// one, those of a kind from one part to another, each labelled or each not, counting once (#141).
 export function expected(file: string, implementation?: string) {
   const doc = parse(file) as Doc;
   const scopes = implementation ? doc.implementations![implementation].blocks : (doc.scopes ?? []);
   return {
     scopes: scopes.map((s) => placed(s.id, s.in)).sort(),
     parts: byId(Object.fromEntries(doc.parts.filter((p) => p.kind !== "comment").map((p) => [p.id, squash(p.label)]))),
-    lines: doc.lines.filter((l) => l.kind !== "tie" && l.kind !== "hidden").length,
+    lines: new Set(doc.lines.filter((l) => l.kind !== "tie" && l.kind !== "hidden").map((l) => JSON.stringify([l.from, l.to, l.kind, l.label !== undefined]))).size,
   };
 }
 

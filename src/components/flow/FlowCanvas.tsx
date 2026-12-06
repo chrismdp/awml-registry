@@ -40,7 +40,7 @@ import {
 } from "./drawing";
 import { LabelGraphic, LineGraphic, NoteIcon, NOTE_R, PartGraphic, roundedPath, ScopeGraphic } from "./Graphic";
 import type { Inset } from "../viewport";
-import { arrowAngle, buttonsAt, JUMP, jumpMotion, jumpsOf, jumpView, previewAt, type Jump, type Stop } from "./jumps";
+import { arrowAngle, buttonsAt, JUMP, jumpMotion, jumpsOf, jumpView, previewAt, zoneOf, type Jump, type Stop } from "./jumps";
 import { startPhysics, type Body, type Physics } from "./physics";
 import { clickOf, DRAG, Gesture, hrefOf, Press, tapOf } from "../links";
 import { notesBy, wholeNotes } from "./StaticDrawing";
@@ -413,7 +413,7 @@ function Canvas(p: FlowCanvasProps) {
     (e, node) => {
       const { links, hrefs, onOpen } = latest.current;
       const { touch, tap } = gesture.current.ended();
-      if (!press.current.followsClick() || (touch && !tap) || (e.target as Element).closest("button, a")) return;
+      if (!press.current.followsClick() || (touch && !tap) || (e.target as Element).closest("button, a, .flow-jump-zone")) return;
       const does =
         node.type === "part"
           ? clickOf(links.get(node.id), node.data.part.description, Boolean(onOpen))
@@ -788,37 +788,62 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
 }
 
 // The lit part's jump buttons (#137), each on its line JUMP.out from the part's
-// edge, spread on a side where they crowd (buttonsAt), the same size on the screen whatever the zoom: filled for a line out
-// and outlined for a line in, its arrow the way the line runs. They are the
-// part's own, so the pointer or the focus on one keeps the part lit, and they
-// never drag it or pan. `origin` is where the part is in the drawing.
-function JumpButtons({ jumps, on, origin }: { jumps: Jump[]; on: JumpOn; origin: Point }) {
+// edge, spread on a side where they crowd, and hidden where that would push one
+// off its line (buttonsAt), the same size on the screen whatever the zoom:
+// filled for a line out and outlined for a line in, its arrow the way the line
+// runs. They are the part's own, so the pointer or the focus on one keeps the
+// part lit, and they never drag it or pan. Behind them, and behind the part, an
+// unseen zone round the part and its buttons (zoneOf) is the part's own too, so
+// the pointer on its way from the part to a button keeps the part lit (#141).
+// `origin` is where the part is in the drawing, and `size` its size.
+function JumpButtons({ jumps, on, origin, size }: { jumps: Jump[]; on: JumpOn; origin: Point; size: { width: number; height: number } }) {
   const zoom = useStore((s) => s.transform[2]);
   const middles = buttonsAt(jumps, zoom);
-  return jumps.map((j) => {
-    const at = middles.get(j.line)!;
-    return (
-      <button
-        key={j.line}
-        type="button"
-        className={`flow-jump ${j.way} nodrag nopan`}
-        style={{ left: at.x - origin.x, top: at.y - origin.y, transform: `scale(${1 / zoom})` }}
-        aria-label={`${j.way === "out" ? "Jump to" : "Jump back to"} ${j.name}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          on.jump(j);
-        }}
-        onPointerEnter={(e) => e.pointerType === "mouse" && on.preview(j)}
-        onPointerLeave={() => on.preview(undefined)}
-        onFocus={(e) => e.currentTarget.matches(":focus-visible") && on.preview(j)}
-        onBlur={() => on.preview(undefined)}
+  const local = (p: Point) => ({ x: p.x - origin.x, y: p.y - origin.y });
+  const zone = zoneOf({ x: 0, y: 0, ...size }, [...middles.values()].map(local), zoom);
+  const xs = zone.map((p) => p.x);
+  const ys = zone.map((p) => p.y);
+  const box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  return (
+    <>
+      <svg
+        className="flow-jump-zone nodrag"
+        aria-hidden="true"
+        style={{ left: box.x, top: box.y }}
+        width={box.width}
+        height={box.height}
+        viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
       >
-        <svg viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${arrowAngle(j)}deg)` }}>
-          <path d="M1.5 6 H10 M6.5 2.5 L10 6 L6.5 9.5" />
-        </svg>
-      </button>
-    );
-  });
+        <polygon points={zone.map((p) => `${p.x},${p.y}`).join(" ")} />
+      </svg>
+      {jumps.flatMap((j) => {
+        const m = middles.get(j.line);
+        if (!m) return [];
+        const at = local(m);
+        return [
+          <button
+            key={j.line}
+            type="button"
+            className={`flow-jump ${j.way} nodrag nopan`}
+            style={{ left: at.x, top: at.y, transform: `scale(${1 / zoom})` }}
+            aria-label={`${j.way === "out" ? "Jump to" : "Jump back to"} ${j.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              on.jump(j);
+            }}
+            onPointerEnter={(e) => e.pointerType === "mouse" && on.preview(j)}
+            onPointerLeave={() => on.preview(undefined)}
+            onFocus={(e) => e.currentTarget.matches(":focus-visible") && on.preview(j)}
+            onBlur={() => on.preview(undefined)}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${arrowAngle(j)}deg)` }}>
+              <path d="M1.5 6 H10 M6.5 2.5 L10 6 L6.5 9.5" />
+            </svg>
+          </button>,
+        ];
+      })}
+    </>
+  );
 }
 
 // What a jump's preview shows (#137): the line's label alone in a pill, if it
@@ -853,10 +878,12 @@ function JumpPreview({ jump, jumps, lit, drawing }: { jump: Jump; jumps: Jump[];
     const el = ref.current;
     if (el) setSize({ width: el.offsetWidth, height: el.offsetHeight });
   }, []);
-  const b = buttonsAt(jumps, view.zoom).get(jump.line)!;
+  // A button the zoom has hidden previews nothing.
+  const b = buttonsAt(jumps, view.zoom).get(jump.line);
   const n = flow.getInternalNode(lit);
   const box = n && { ...n.internals.positionAbsolute, width: n.measured.width ?? n.width ?? 0, height: n.measured.height ?? n.height ?? 0 };
   const part = box ? { x: box.x * view.zoom + view.x, y: box.y * view.zoom + view.y, width: box.width * view.zoom, height: box.height * view.zoom } : { x: 0, y: 0, width: 0, height: 0 };
+  if (!b) return null;
   const at = size && previewAt({ x: b.x * view.zoom + view.x, y: b.y * view.zoom + view.y }, size, { width, height }, jump, part);
   return (
     <div ref={ref} className="flow-jump-preview" aria-hidden="true" style={at ? { left: at.x, top: at.y } : { visibility: "hidden" }}>
@@ -882,7 +909,7 @@ function PartNodeView({ data, width, height, positionAbsoluteX, positionAbsolute
       <Handle type="source" position={Position.Bottom} isConnectable={false} className="flow-handle" />
       {part.description && onOpen && <DescriptionButton title={label} open={open} at={chevronAt(part)} onOpen={() => onOpen(part.id)} />}
       {notes && <NoteButton title={label} notes={notes} at={{ x: part.width - 3, y: part.height - 3 }} onNote={data.onNote} />}
-      {data.jumps && data.jumpOn && <JumpButtons jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} />}
+      {data.jumps && data.jumpOn && <JumpButtons jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} size={part} />}
     </div>
   );
 }
@@ -898,7 +925,7 @@ function ScopeNodeView({ data, width = 0, height = 0, positionAbsoluteX, positio
       <Handle type="target" position={Position.Top} isConnectable={false} className="flow-handle" />
       <Handle type="source" position={Position.Bottom} isConnectable={false} className="flow-handle" />
       {notes && !data.hull && <NoteButton title={scope.name} notes={notes} at={{ x: width - 3, y: height - 3 }} onNote={data.onNote} />}
-      {data.jumps && data.jumpOn && <JumpButtons jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} />}
+      {data.jumps && data.jumpOn && <JumpButtons jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} size={{ width, height }} />}
     </div>
   );
 }

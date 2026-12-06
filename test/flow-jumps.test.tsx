@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BackControl } from "@/components/Drawing";
 import { connections, type Drawing, type Rect } from "@/components/flow/drawing";
 import { bareLines, EDGE_TYPES, JumpPreviewCard, landOn, linesOf, litLines, litNodes, litOf, NODE_TYPES, nodesOf, withJumps, type Lights } from "@/components/flow/FlowCanvas";
-import { arrowAngle, buttonAt, buttonsAt, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, type History, type Jump, type Stop } from "@/components/flow/jumps";
+import { arrowAngle, buttonAt, buttonsAt, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, zoneOf, type History, type Jump, type Stop } from "@/components/flow/jumps";
 import { atServer } from "@/components/flow/physics";
 import { notesBy } from "@/components/flow/StaticDrawing";
 import { layOut } from "@/server/drawing";
@@ -321,27 +321,62 @@ describe("a jump button hovered or focused", () => {
   });
 });
 
-describe("jump buttons on one side of the lit part", () => {
-  // Two lines into a part's top, 14px apart, as the server spaces them.
-  const two = [
-    { line: "a", at: { x: 100, y: 50 }, dir: { x: 0, y: -1 } },
-    { line: "b", at: { x: 114, y: 50 }, dir: { x: 0, y: -1 } },
-  ];
-  it("keep their middles JUMP.apart apart on the screen, in their lines' order, at a zoom below 1", () => {
-    for (const zoom of [1, 0.5, 0.25]) {
-      const at = buttonsAt(two, zoom);
-      const a = at.get("a")!;
-      const b = at.get("b")!;
-      expect((b.x - a.x) * zoom).toBeCloseTo(JUMP.apart);
-      // Spread about where the lines meet the part, and still JUMP.out above it.
-      expect((a.x + b.x) / 2).toBeCloseTo(107);
-      expect(a.y).toBeCloseTo(50 - JUMP.out / zoom);
+describe("jump buttons on one side of the lit part (#141)", () => {
+  // Four lines into a part's top, 14px apart, as the server spaces them, and one into its bottom.
+  const top = [0, 1, 2, 3].map((k) => ({ line: `t${k}`, at: { x: 100 + 14 * k, y: 50 }, dir: { x: 0, y: -1 } }));
+  const bottom = { line: "b", at: { x: 104, y: 120 }, dir: { x: 0, y: 1 } };
+
+  it("are each on its line, JUMP.out from the part, never moved along the side", () => {
+    for (const zoom of [2, 1, 0.5, 0.25]) for (const [line, p] of buttonsAt([...top, bottom], zoom)) expect(p).toEqual(buttonAt([...top, bottom].find((j) => j.line === line)!, zoom));
+  });
+
+  it("show every line's button zoomed in, and fewer zoomed out, each a button's width or more from the next on the screen", () => {
+    const shown = (zoom: number) => [...buttonsAt(top, zoom).keys()];
+    expect(JUMP.apart).toBe(JUMP.button);
+    expect(shown(2)).toEqual(["t0", "t1", "t2", "t3"]);
+    expect(shown(1)).toEqual(["t0", "t2"]);
+    expect(shown(0.5)).toEqual(["t0"]);
+    for (const zoom of [2, 1.5, 1, 0.7, 0.5, 0.25]) {
+      const xs = [...buttonsAt(top, zoom).values()].map((p) => p.x * zoom);
+      for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1]).toBeGreaterThanOrEqual(JUMP.apart - 1e-6);
     }
   });
-  it("stay on their lines when they don't crowd, and on other sides don't move each other", () => {
-    const apart = [...two.slice(0, 1), { line: "c", at: { x: 200, y: 50 }, dir: { x: 0, y: -1 } }, { line: "d", at: { x: 104, y: 120 }, dir: { x: 0, y: 1 } }];
-    const at = buttonsAt(apart, 1);
-    for (const j of apart) expect(at.get(j.line)).toEqual(buttonAt(j, 1));
+
+  it("on other sides don't hide each other", () => {
+    expect(buttonsAt([top[0], bottom], 0.1).size).toBe(2);
+  });
+});
+
+describe("the zone round a lit part and its buttons (#141)", () => {
+  const inside = (zone: { x: number; y: number }[], p: { x: number; y: number }) =>
+    zone.every((a, k) => {
+      const b = zone[(k + 1) % zone.length];
+      return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= -1e-9;
+    });
+  const part = { x: 0, y: 0, width: 200, height: 60 };
+
+  it("holds the part, every button and the way from the part to each, at any zoom", () => {
+    for (const zoom of [2, 1, 0.5]) {
+      const buttons = [{ x: -40 / zoom, y: 60 + JUMP.out / zoom }, { x: 100, y: -JUMP.out / zoom }, { x: 220, y: 30 }];
+      const zone = zoneOf(part, buttons, zoom);
+      for (const b of buttons) {
+        for (let t = 0; t <= 1; t += 0.1) expect(inside(zone, { x: 100 + (b.x - 100) * t, y: 30 + (b.y - 30) * t })).toBe(true);
+        expect(inside(zone, { x: b.x + JUMP.button / 2 / zoom, y: b.y })).toBe(true);
+      }
+    }
+  });
+
+  it("reaches only JUMP.reach past the part where no button is", () => {
+    const zone = zoneOf(part, [], 1);
+    expect(inside(zone, { x: 100, y: 60 + JUMP.reach - 1 })).toBe(true);
+    expect(inside(zone, { x: 100, y: 60 + JUMP.reach + 1 })).toBe(false);
+  });
+
+  it("is drawn behind the lit part's buttons, unseen, and a click in it follows nothing", async () => {
+    const html = await drawn("plan");
+    expect(html).toMatch(/<svg class="flow-jump-zone nodrag"[^>]*aria-hidden="true"[^>]*><polygon points="[^"]+"><\/polygon><\/svg><button type="button" class="flow-jump /);
+    expect(css).toMatch(/\.flow-jump-zone polygon \{ fill: transparent; stroke: none; pointer-events: all;/);
+    expect(fs.readFileSync(path.join(__dirname, "../src/components/flow/FlowCanvas.tsx"), "utf8")).toContain('closest("button, a, .flow-jump-zone")');
   });
 });
 

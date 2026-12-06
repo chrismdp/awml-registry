@@ -467,3 +467,51 @@ describe("a place's colours", () => {
     expect(home.scopes.find((s) => s.id === "app")).toMatchObject({ fill: "#fbe9df", stroke: "#ecc7b2" });
   });
 });
+
+describe("parallel lines (#141)", () => {
+  // The sweep of a factory: two conditions that each start the build, a line each way between the
+  // sweep and an answer, and two lines into the list of what to ask, one with a label, one without.
+  const graph = (lines: EngineGraph["lines"]) =>
+    readGraph({
+      view: "security",
+      groups: [],
+      parts: [
+        { id: "sweep", kind: "code", label: "Sweep" },
+        { id: "build", kind: "ai", label: "Build" },
+        { id: "answer", kind: "code", label: "Answer" },
+        { id: "ask", kind: "code", label: "Ask" },
+      ],
+      lines,
+      comments: [],
+      places: [],
+    });
+  const start = (from: string, to: string, label?: string) => ({ from, to, kind: "start", points: "to", ...(label ? { label } : {}) });
+
+  it("draws lines alike between the same two parts as one, its conditions joined in one pair of square brackets", () => {
+    const g = graph([start("sweep", "build", "[a lost build]"), start("sweep", "answer"), start("sweep", "build", "[the awaited pull request merged]")]);
+    expect(g.lines.map((l) => [l.id, l.from, l.to, l.label])).toEqual([
+      ["line-0", "sweep", "build", "[a lost build + the awaited pull request merged]"],
+      ["line-1", "sweep", "answer", undefined],
+    ]);
+  });
+
+  it("joins labels that aren't conditions with a plus, as they are, and draws unlabelled lines alike as one", () => {
+    const g = graph([start("sweep", "build", "[ready] now"), start("sweep", "build", "later"), start("sweep", "ask"), start("sweep", "ask")]);
+    expect(g.lines.map((l) => l.label)).toEqual(["[ready] now + later", undefined]);
+  });
+
+  it("keeps apart a line with a label and one without, lines the other way, and lines drawn differently", () => {
+    const g = graph([
+      start("sweep", "ask", "[question]"),
+      start("sweep", "ask"),
+      start("sweep", "answer", "[answered]"),
+      start("answer", "sweep", "[answered]"),
+      { ...start("sweep", "build", "[a]"), breaks: ["breaks a rule"] },
+      start("sweep", "build", "[b]"),
+      { ...start("build", "ask", "[c]"), points: "both" },
+      start("build", "ask", "[d]"),
+    ]);
+    expect(g.lines).toHaveLength(8);
+    expect(g.lines.map((l) => l.id)).toEqual(g.lines.map((_, i) => `line-${i}`));
+  });
+});

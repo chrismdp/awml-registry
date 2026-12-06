@@ -239,7 +239,32 @@ export function readGraph(g: EngineGraph): Graph {
     if (!c.gap && c.in && groups.has(c.in)) notes.push({ id: c.id, text, on: c.in });
     else notes.push({ id: c.id, text, ...gap });
   }
-  return { parts, scopes, lines, notes, ...(g.view === "map" ? { map: true as const } : {}) };
+  return { parts, scopes, lines: merged(lines), notes, ...(g.view === "map" ? { map: true as const } : {}) };
+}
+
+// Lines drawn alike, from the same part to the same part, each with a label,
+// as one line, so the drawing has no run of parallel lines (#141). Its label
+// says each of theirs, in their order, joined by " + ": "[a lost build + the
+// awaited pull request merged]" when every one is a condition in square
+// brackets, as "[a lost build]" is. Lines without a label are one line
+// without one. A line with a label and one without stay apart, so the
+// drawing never shows a line taken only on a condition as always taken, or
+// the other way round. Each is numbered again in order, as readGraph numbers them,
+// and each line is looked at once.
+function merged(lines: Line[]): Line[] {
+  const groups = new Map<string, Line[]>();
+  for (const l of lines) {
+    const key = JSON.stringify([l.from, l.to, l.style, l.arrowStart, l.arrowEnd, l.broken ?? false, l.refused ?? false, l.untrusted ?? "", l.label !== undefined]);
+    const group = groups.get(key);
+    if (group) group.push(l);
+    else groups.set(key, [l]);
+  }
+  return [...groups.values()].map(([first, ...rest], i) => {
+    const said = [first, ...rest].map((l) => l.label).filter((x): x is string => x !== undefined);
+    const bracketed = said.every((t) => /^\[[^\[\]]*\]$/.test(t));
+    const label = said.length < 2 ? first.label : bracketed ? `[${said.map((t) => t.slice(1, -1)).join(" + ")}]` : said.join(" + ");
+    return { ...first, id: `line-${i}`, ...(label !== undefined ? { label } : {}) };
+  });
 }
 
 // The engine's graph JSON as the registry's graph.
