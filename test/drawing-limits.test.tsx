@@ -56,9 +56,12 @@ describe("a drawing too big to lay out", () => {
     expect(layout).toHaveBeenCalled();
     layout.mockClear();
     expect(await layOut(chain(most + 1, 8, "b"))).toEqual({ undrawn: "too big" });
-    // Lines past the limit, or label text, are as much too big.
-    const ten = chained(10, 8, "d");
-    const lines = json({ ...ten, lines: [...ten.lines, ...Array.from({ length: LIMITS.lines }, () => start("d0", "d1"))] });
+    // Lines past the limit, or label text, are as much too big. Lines alike between the same two
+    // parts are drawn as one (#142), so each runs between a pair of its own.
+    const thirty = chained(30, 8, "d");
+    const pairs = Array.from({ length: 30 }, (_, i) => Array.from({ length: 30 }, (_, j) => [i, j])).flat().filter(([i, j]) => i !== j);
+    const lines = json({ ...thirty, lines: pairs.slice(0, LIMITS.lines + 1).map(([i, j]) => start(`d${i}`, `d${j}`)) });
+    expect(graph.graphOf(lines).lines).toHaveLength(LIMITS.lines + 1);
     expect(await layOut(lines)).toEqual({ undrawn: "too big" });
     expect(await layOut(chain(10, LIMITS.characters / 10 + 1, "e"))).toEqual({ undrawn: "too big" });
     // ELK never saw them.
