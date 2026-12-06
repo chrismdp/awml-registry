@@ -39,7 +39,7 @@ type Doc = {
 
 // What a 0.11 file draws: its design's scopes, or the blocks of the implementation named; every
 // part but a comment, which is a note on what it is tied to; and every line but a tie or a hidden
-// one, those of a kind from one part to another, each labelled or each not, counting once (#141).
+// one, those of a kind from one part to another, each labelled or each not, counting once (#142).
 export function expected(file: string, implementation?: string) {
   const doc = parse(file) as Doc;
   const scopes = implementation ? doc.implementations![implementation].blocks : (doc.scopes ?? []);

@@ -131,7 +131,7 @@
    with a soft halo while hovered or focused; and the preview that floats over
    the map, the line's label in a dark pill above a copy of the part at the
    other end, in its own colours. */
-/* Round the lit part and its jump buttons, unseen, so the pointer on its way to a button keeps the part lit (#141). */
+/* Round the lit part and its jump buttons, unseen, so the pointer on its way to a button keeps the part lit (#142). */
 .flow-jump-zone { position: absolute; z-index: -1; overflow: visible; pointer-events: none; }
 .flow-jump-zone polygon { fill: transparent; stroke: none; pointer-events: all; cursor: default; }
 .flow-jump { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; border: 2px solid #16171b; border-radius: 999px; display: flex; align-items: center; justify-content: center; cursor: pointer; line-height: 0; }

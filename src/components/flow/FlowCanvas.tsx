@@ -794,7 +794,7 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
 // runs. They are the part's own, so the pointer or the focus on one keeps the
 // part lit, and they never drag it or pan. Behind them, and behind the part, an
 // unseen zone round the part and its buttons (zoneOf) is the part's own too, so
-// the pointer on its way from the part to a button keeps the part lit (#141).
+// the pointer on its way from the part to a button keeps the part lit (#142).
 // `origin` is where the part is in the drawing, and `size` its size.
 function JumpButtons({ jumps, on, origin, size }: { jumps: Jump[]; on: JumpOn; origin: Point; size: { width: number; height: number } }) {
   const zoom = useStore((s) => s.transform[2]);

@@ -243,7 +243,7 @@ export function readGraph(g: EngineGraph): Graph {
 }
 
 // Lines drawn alike, from the same part to the same part, each with a label,
-// as one line, so the drawing has no run of parallel lines (#141). Its label
+// as one line, so the drawing has no run of parallel lines (#142). Its label
 // says each of theirs, in their order, joined by " + ": "[a lost build + the
 // awaited pull request merged]" when every one is a condition in square
 // brackets, as "[a lost build]" is. Lines without a label are one line

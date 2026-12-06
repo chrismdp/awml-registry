@@ -9,7 +9,7 @@ import type { Drawing, Point, Rect, Route } from "./drawing";
 // A button's size and how far its middle sits out from the lit part's edge,
 // on the screen, and how far apart the middles of two on one side keep; how
 // far round the part and its buttons the pointer keeps the part
-// lit (#141); the gap between it and its preview, and the preview's least
+// lit (#142); the gap between it and its preview, and the preview's least
 // distance from the frame's edges; how long the camera takes; how long a
 // touch shows the preview before it jumps; and how many jumps Back keeps.
 export const JUMP = { button: 24, out: 12, apart: 24, reach: 10, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
@@ -68,7 +68,7 @@ export function jumpsOf(d: Pick<Drawing, "parts" | "scopes" | "lines">, lit: str
 export const buttonAt = (j: Pick<Jump, "at" | "dir">, zoom: number): Point => ({ x: j.at.x + (j.dir.x * JUMP.out) / zoom, y: j.at.y + (j.dir.y * JUMP.out) / zoom });
 
 // The middles of the jump buttons shown, by line, in the drawing, at `zoom`:
-// each on its line at buttonAt (#141). Where lines meet one side of the lit
+// each on its line at buttonAt (#142). Where lines meet one side of the lit
 // part closer together than JUMP.apart on the screen, a button for each would
 // crowd, and moving them apart along the side took them off their lines, most
 // of all zoomed out. So along each side, in order, a line gets a button only
@@ -93,7 +93,7 @@ export function buttonsAt(jumps: Pick<Jump, "line" | "at" | "dir">[], zoom: numb
   return at;
 }
 
-// Where the pointer keeps the lit part lit while its buttons show (#141): the
+// Where the pointer keeps the lit part lit while its buttons show (#142): the
 // smallest convex shape round the part's box, `part`, and every button shown,
 // at `buttons`, JUMP.reach on the screen round each, so the pointer crossing
 // from the part to a button, or from one button to the next, never leaves it.

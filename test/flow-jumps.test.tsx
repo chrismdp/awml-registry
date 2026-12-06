@@ -321,7 +321,7 @@ describe("a jump button hovered or focused", () => {
   });
 });
 
-describe("jump buttons on one side of the lit part (#141)", () => {
+describe("jump buttons on one side of the lit part (#142)", () => {
   // Four lines into a part's top, 14px apart, as the server spaces them, and one into its bottom.
   const top = [0, 1, 2, 3].map((k) => ({ line: `t${k}`, at: { x: 100 + 14 * k, y: 50 }, dir: { x: 0, y: -1 } }));
   const bottom = { line: "b", at: { x: 104, y: 120 }, dir: { x: 0, y: 1 } };
@@ -347,7 +347,7 @@ describe("jump buttons on one side of the lit part (#141)", () => {
   });
 });
 
-describe("the zone round a lit part and its buttons (#141)", () => {
+describe("the zone round a lit part and its buttons (#142)", () => {
   const inside = (zone: { x: number; y: number }[], p: { x: number; y: number }) =>
     zone.every((a, k) => {
       const b = zone[(k + 1) % zone.length];

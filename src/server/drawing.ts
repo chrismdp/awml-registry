@@ -425,7 +425,7 @@ export async function layOut(json: string): Promise<Drawings | Undrawn> {
 // number bumped by hand whenever the layout code here, or ELK's options,
 // change. A drawing stored under any other is stale, and laid out again
 // (issue #131). 2 from 2026-11-06, with the triggers along the top (#127); 3
-// from 2026-12-06, with parallel lines drawn as one (#141).
+// from 2026-12-06, with parallel lines drawn as one (#142).
 export const LAYOUT_VERSION = `${engine.version.tag}+layout.3`;
 
 // The SHA-256 of a graph's JSON, which a drawing is stored and kept by.

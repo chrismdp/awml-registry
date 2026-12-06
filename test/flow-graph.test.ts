@@ -468,7 +468,7 @@ describe("a place's colours", () => {
   });
 });
 
-describe("parallel lines (#141)", () => {
+describe("parallel lines (#142)", () => {
   // The sweep of a factory: two conditions that each start the build, a line each way between the
   // sweep and an answer, and two lines into the list of what to ask, one with a label, one without.
   const graph = (lines: EngineGraph["lines"]) =>
