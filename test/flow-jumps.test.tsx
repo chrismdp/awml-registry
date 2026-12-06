@@ -374,7 +374,7 @@ describe("the zone round a lit part and its buttons (#142)", () => {
 
   it("is drawn behind the lit part's buttons, unseen, and a click in it follows nothing", async () => {
     const html = await drawn("plan");
-    expect(html).toMatch(/<svg class="flow-jump-zone nodrag"[^>]*aria-hidden="true"[^>]*><polygon points="[^"]+"><\/polygon><\/svg><button type="button" class="flow-jump /);
+    expect(html).toMatch(/<svg class="flow-jump-zone nodrag"[^>]*aria-hidden="true"[^>]*><clipPath id="([^"]+)"><path clip-rule="evenodd" d="[^"]+"><\/path><\/clipPath><polygon points="[^"]+" clip-path="url\(#\1\)"><\/polygon><\/svg><button type="button" class="flow-jump /);
     expect(css).toMatch(/\.flow-jump-zone polygon \{ fill: transparent; stroke: none; pointer-events: all;/);
     expect(fs.readFileSync(path.join(__dirname, "../src/components/flow/FlowCanvas.tsx"), "utf8")).toContain('closest("button, a, .flow-jump-zone")');
   });

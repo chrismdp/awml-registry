@@ -20,7 +20,7 @@ import {
   type NodeProps,
   type Viewport,
 } from "@xyflow/react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { PartLink } from "@/server/part-links";
 import {
   chevronAt,
@@ -794,16 +794,25 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
 // are the part's own, so the pointer or the focus on one keeps the part lit,
 // and they never drag it or pan. Behind them, and behind the part, an unseen
 // zone round the part and its buttons (zoneOf) is the part's own too, so the
-// pointer on its way from the part to a button keeps the part lit (#142).
-// `origin` is where the part is in the drawing, and `size` its size.
-function JumpButtons({ jumps, on, origin, size }: { jumps: Jump[]; on: JumpOn; origin: Point; size: { width: number; height: number } }) {
+// pointer on its way from the part to a button keeps the part lit (#142). The
+// zone has a hole where any other part, box or note icon is, so zoomed out,
+// where it reaches over a neighbour, that neighbour still lights and opens.
+// `id` is the lit part's, `origin` where it is in the drawing, and `size` its size.
+function JumpButtons({ id, jumps, on, origin, size }: { id: string; jumps: Jump[]; on: JumpOn; origin: Point; size: { width: number; height: number } }) {
   const zoom = useStore((s) => s.transform[2]);
+  const nodes = useStore((s) => s.nodes) as FlowNode[];
+  const clip = "jump-zone" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const middles = buttonsAt(jumps, zoom);
   const local = (p: Point) => ({ x: p.x - origin.x, y: p.y - origin.y });
-  const zone = zoneOf({ x: 0, y: 0, ...size }, [...middles.values()].map(local), zoom);
+  const zone = zoneOf({ x: 0, y: 0, width: size.width, height: size.height }, [...middles.values()].map(local), zoom);
   const xs = zone.map((p) => p.x);
   const ys = zone.map((p) => p.y);
   const box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  const rect = (r: Rect) => `M${r.x},${r.y}h${r.width}v${r.height}h${-r.width}z`;
+  const holes = nodes
+    .filter((n) => n.id !== id && !(n.type === "scope" && n.data.hull))
+    .map((n) => ({ ...local(n.position), width: n.width ?? 0, height: n.height ?? 0 }))
+    .filter((r) => r.x < box.x + box.width && r.x + r.width > box.x && r.y < box.y + box.height && r.y + r.height > box.y);
   return (
     <>
       <svg
@@ -814,7 +823,10 @@ function JumpButtons({ jumps, on, origin, size }: { jumps: Jump[]; on: JumpOn; o
         height={box.height}
         viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
       >
-        <polygon points={zone.map((p) => `${p.x},${p.y}`).join(" ")} />
+        <clipPath id={clip}>
+          <path clipRule="evenodd" d={[box, ...holes].map(rect).join("")} />
+        </clipPath>
+        <polygon points={zone.map((p) => `${p.x},${p.y}`).join(" ")} clipPath={`url(#${clip})`} />
       </svg>
       {jumps.flatMap((j) => {
         const m = middles.get(j.line);
@@ -919,7 +931,7 @@ function PartNodeView({ data, width, height, positionAbsoluteX, positionAbsolute
       <Handle type="source" position={Position.Bottom} isConnectable={false} className="flow-handle" />
       {part.description && onOpen && <DescriptionButton title={label} open={open} at={chevronAt(part)} onOpen={() => onOpen(part.id)} />}
       {notes && <NoteButton title={label} notes={notes} at={{ x: part.width - 3, y: part.height - 3 }} onNote={data.onNote} />}
-      {data.jumps && data.jumpOn && <JumpButtons jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} size={part} />}
+      {data.jumps && data.jumpOn && <JumpButtons id={part.id} jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} size={part} />}
     </div>
   );
 }
@@ -935,7 +947,7 @@ function ScopeNodeView({ data, width = 0, height = 0, positionAbsoluteX, positio
       <Handle type="target" position={Position.Top} isConnectable={false} className="flow-handle" />
       <Handle type="source" position={Position.Bottom} isConnectable={false} className="flow-handle" />
       {notes && !data.hull && <NoteButton title={scope.name} notes={notes} at={{ x: width - 3, y: height - 3 }} onNote={data.onNote} />}
-      {data.jumps && data.jumpOn && <JumpButtons jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} size={{ width, height }} />}
+      {data.jumps && data.jumpOn && <JumpButtons id={scope.id} jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} size={{ width, height }} />}
     </div>
   );
 }
