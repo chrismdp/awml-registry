@@ -7,12 +7,12 @@ import type { Drawing, Point, Rect, Route } from "./drawing";
 // buttons and the preview are drawn in FlowCanvas.tsx, and Back in Drawing.tsx.
 
 // A button's size and how far its middle sits out from the lit part's edge,
-// on the screen, and how far apart the middles of two on one side keep; how
-// far round the part and its buttons the pointer keeps the part
+// on the screen, which is also how far apart the middles of two on one side
+// keep; how far round the part and its buttons the pointer keeps the part
 // lit (#142); the gap between it and its preview, and the preview's least
 // distance from the frame's edges; how long the camera takes; how long a
 // touch shows the preview before it jumps; and how many jumps Back keeps.
-export const JUMP = { button: 24, out: 12, apart: 24, reach: 10, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
+export const JUMP = { button: 24, out: 12, reach: 10, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
 
 // A jump along one of the lit part's lines to the part at its other end,
 // `to`, named `name`: "out" when the line runs out of the lit part, "in" when
@@ -69,14 +69,14 @@ export const buttonAt = (j: Pick<Jump, "at" | "dir">, zoom: number): Point => ({
 
 // The middles of the jump buttons shown, by line, in the drawing, at `zoom`:
 // each on its line at buttonAt (#142). Where lines meet one side of the lit
-// part closer together than JUMP.apart on the screen, a button for each would
+// part closer together than a button's width on the screen, a button for each would
 // crowd, and moving them apart along the side took them off their lines, most
 // of all zoomed out. So a line gets a button only where it meets the part at
-// least JUMP.apart on the screen from every other line on that side with one:
+// least a button's width on the screen from every other line on that side with one:
 // zoomed in, every line has its button; zoomed out, fewer do, and each one
 // shown is on its line. Zooming in only ever adds buttons (spacings).
 export function buttonsAt(jumps: Pick<Jump, "line" | "at" | "dir">[], zoom: number): Map<string, Point> {
-  const space = JUMP.apart / zoom;
+  const space = JUMP.button / zoom;
   const room = spacings(jumps);
   const at = new Map<string, Point>();
   for (const j of jumps) if (room.get(j.line)! >= space - 1e-9) at.set(j.line, buttonAt(j, zoom));

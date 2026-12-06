@@ -332,13 +332,12 @@ describe("jump buttons on one side of the lit part (#142)", () => {
 
   it("show every line's button zoomed in, and fewer zoomed out, each a button's width or more from the next on the screen", () => {
     const shown = (zoom: number) => [...buttonsAt(top, zoom).keys()];
-    expect(JUMP.apart).toBe(JUMP.button);
     expect(shown(2)).toEqual(["t0", "t1", "t2", "t3"]);
     expect(shown(1)).toEqual(["t0", "t3"]);
     expect(shown(0.5)).toEqual(["t0"]);
     for (const zoom of [2, 1.5, 1, 0.7, 0.5, 0.25]) {
       const xs = [...buttonsAt(top, zoom).values()].map((p) => p.x * zoom);
-      for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1]).toBeGreaterThanOrEqual(JUMP.apart - 1e-6);
+      for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1]).toBeGreaterThanOrEqual(JUMP.button - 1e-6);
     }
   });
 
@@ -350,10 +349,10 @@ describe("jump buttons on one side of the lit part (#142)", () => {
       const now = shown(zoom);
       expect(now).toEqual(expect.arrayContaining(before));
       const xs = now.map((l) => uneven.find((j) => j.line === l)!.at.x * zoom).sort((a, b) => a - b);
-      for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1]).toBeGreaterThanOrEqual(JUMP.apart - 1e-6);
+      for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1]).toBeGreaterThanOrEqual(JUMP.button - 1e-6);
       before = now;
     }
-    expect(shown(JUMP.apart / 30)).toEqual(["u0", "u3", "u4"]);
+    expect(shown(JUMP.button / 30)).toEqual(["u0", "u3", "u4"]);
   });
 
   it("on other sides don't hide each other", () => {

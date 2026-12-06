@@ -719,6 +719,10 @@ export function routedLines(edges: FlowEdge[], nodes: FlowNode[], d: Drawing, se
   return edges.map((e) => (same(e.data?.route, routes.get(e.id)) ? e : { ...e, data: { ...e.data!, route: routes.get(e.id) } }));
 }
 
+// How far a note icon's button, centred NOTE_R in from its node's bottom
+// right corner (less 3 pixels), hangs past that corner.
+const NOTE_OVER = { x: NOTE_R + 16 - 3, y: NOTE_R - 3 };
+
 // The note marks of a part or a scope: the same icon as the server's SVG, as a
 // button a keyboard reaches, a warning mark when one of its notes is a gap.
 // Hovering shows the note; a click or a tap opens it.
@@ -809,9 +813,19 @@ function JumpButtons({ id, jumps, on, origin, size }: { id: string; jumps: Jump[
   const ys = zone.map((p) => p.y);
   const box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
   const rect = (r: Rect) => `M${r.x},${r.y}h${r.width}v${r.height}h${-r.width}z`;
+  // Every other node's box, with its note icon where it has one, which hangs
+  // over its bottom right corner; but no box drawn round the lit part, which
+  // would cut the whole zone away.
+  const self = { ...origin, ...size };
   const holes = nodes
-    .filter((n) => n.id !== id && !(n.type === "scope" && n.data.hull))
-    .map((n) => ({ ...local(n.position), width: n.width ?? 0, height: n.height ?? 0 }))
+    .filter((n) => n.id !== id)
+    .map((n) => {
+      const r = { ...n.position, width: n.width ?? 0, height: n.height ?? 0 };
+      const noted = n.type !== "notes" && n.data.notes.has(n.id);
+      return { ...r, width: r.width + (noted ? NOTE_OVER.x : 0), height: r.height + (noted ? NOTE_OVER.y : 0) };
+    })
+    .filter((r) => !(r.x <= self.x && r.y <= self.y && r.x + r.width >= self.x + self.width && r.y + r.height >= self.y + self.height))
+    .map((r) => ({ ...local(r), width: r.width, height: r.height }))
     .filter((r) => r.x < box.x + box.width && r.x + r.width > box.x && r.y < box.y + box.height && r.y + r.height > box.y);
   return (
     <>
