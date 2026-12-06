@@ -203,11 +203,13 @@ export function readGraph(g: EngineGraph): Graph {
     return part;
   });
   const ends = new Set([...kinds.keys(), ...groups]);
-  const lines: Line[] = [];
+  // Each line drawn, by what draws it alike (see `joined`), with what each
+  // line of it says: its label and what it widens, as the file gives them.
+  const drawn = new Map<string, { line: Omit<Line, "id" | "label">; breaks: string[]; said: string[] }>();
   for (const l of g.lines) {
     if (l.kind === "tie" || l.kind === "hidden" || !ends.has(l.from) || !ends.has(l.to)) continue;
     const said = [folded(l.label), ...(l.widens ?? []).map(folded)].filter(Boolean).join(" · ");
-    const label = [said, ...(l.breaks ?? []).map(folded)].filter(Boolean).join(" · ");
+    const breaks = (l.breaks ?? []).map(folded).filter(Boolean);
     const style: LineStyle = l.publishes
       ? "thick"
       : BESIDE.has(kinds.get(l.from) ?? "") || BESIDE.has(kinds.get(l.to) ?? "")
@@ -215,19 +217,25 @@ export function readGraph(g: EngineGraph): Graph {
         : "solid";
     const refused = l.kind === "refused";
     const untrusted = typeof l.untrusted === "string" && UNTRUSTED.has(l.untrusted) ? (l.untrusted as Untrusted) : undefined;
-    lines.push({
-      id: `line-${lines.length}`,
+    const line = {
       from: l.from,
       to: l.to,
       style,
-      ...(label ? { label } : {}),
       arrowStart: l.points === "both",
       arrowEnd: !refused && (l.points === "to" || l.points === "both"),
-      ...(l.breaks?.length ? { broken: true } : {}),
-      ...(refused ? { refused: true } : {}),
+      ...(l.breaks?.length ? { broken: true as const } : {}),
+      ...(refused ? { refused: true as const } : {}),
       ...(untrusted ? { untrusted } : {}),
-    });
+    };
+    const key = JSON.stringify([line, breaks, said !== ""]);
+    const alike = drawn.get(key);
+    if (alike) alike.said.push(said);
+    else drawn.set(key, { line, breaks, said: [said] });
   }
+  const lines: Line[] = [...drawn.values()].map(({ line, breaks, said }, i) => {
+    const label = [joined(said), ...breaks].filter(Boolean).join(" · ");
+    return { id: `line-${i}`, ...line, ...(label ? { label } : {}) };
+  });
   const notes: Note[] = [];
   for (const c of g.comments) {
     const text = folded(c.label);
@@ -239,32 +247,22 @@ export function readGraph(g: EngineGraph): Graph {
     if (!c.gap && c.in && groups.has(c.in)) notes.push({ id: c.id, text, on: c.in });
     else notes.push({ id: c.id, text, ...gap });
   }
-  return { parts, scopes, lines: merged(lines), notes, ...(g.view === "map" ? { map: true as const } : {}) };
+  return { parts, scopes, lines, notes, ...(g.view === "map" ? { map: true as const } : {}) };
 }
 
-// Lines drawn alike, from the same part to the same part, each with a label,
-// as one line, so the drawing has no run of parallel lines (#142). Its label
-// says each of theirs, in their order, joined by " + ": "[a lost build + the
-// awaited pull request merged]" when every one is a condition in square
-// brackets, as "[a lost build]" is. Lines without a label are one line
-// without one. A line with a label and one without stay apart, so the
-// drawing never shows a line taken only on a condition as always taken, or
-// the other way round. Each is numbered again in order, as readGraph numbers them,
-// and each line is looked at once.
-function merged(lines: Line[]): Line[] {
-  const groups = new Map<string, Line[]>();
-  for (const l of lines) {
-    const key = JSON.stringify([l.from, l.to, l.style, l.arrowStart, l.arrowEnd, l.broken ?? false, l.refused ?? false, l.untrusted ?? "", l.label !== undefined]);
-    const group = groups.get(key);
-    if (group) group.push(l);
-    else groups.set(key, [l]);
-  }
-  return [...groups.values()].map(([first, ...rest], i) => {
-    const said = [first, ...rest].map((l) => l.label).filter((x): x is string => x !== undefined);
-    const bracketed = said.every((t) => /^\[[^\[\]]*\]$/.test(t));
-    const label = said.length < 2 ? first.label : bracketed ? `[${said.map((t) => t.slice(1, -1)).join(" + ")}]` : said.join(" + ");
-    return { ...first, id: `line-${i}`, ...(label !== undefined ? { label } : {}) };
-  });
+// Lines drawn alike, from the same part to the same part, with the same
+// style, arrows, cross, untrusted mark and rules broken, are drawn as one
+// line, so the drawing has no run of parallel lines (#142), and readGraph
+// numbers them in order. Its label says what each of them says, in file
+// order, joined by " + ": "[a lost build + the awaited pull request merged]"
+// when every one is a condition in square brackets, as "[a lost build]" is,
+// and after it the words of each rule broken, once. Lines that say nothing
+// are one line that says nothing; a line that says something and one that
+// says nothing stay apart, so the drawing never shows a line taken only on a
+// condition as always taken, or the other way round.
+function joined(said: string[]) {
+  if (said.length < 2 || !said[0]) return said[0] ?? "";
+  return said.every((t) => /^\[[^\[\]]*\]$/.test(t)) ? `[${said.map((t) => t.slice(1, -1)).join(" + ")}]` : said.join(" + ");
 }
 
 // The engine's graph JSON as the registry's graph.

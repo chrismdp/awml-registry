@@ -514,4 +514,13 @@ describe("parallel lines (#142)", () => {
     expect(g.lines).toHaveLength(8);
     expect(g.lines.map((l) => l.id)).toEqual(g.lines.map((_, i) => `line-${i}`));
   });
+
+  it("decides what a line says by the file's label, not the words of a rule it breaks, which it says once", () => {
+    const red = (label?: string) => ({ ...start("sweep", "build", label), breaks: ["breaks a rule"] });
+    const g = graph([red("[a]"), red(), red("[b]"), red()]);
+    expect(g.lines.map((l) => [l.label, l.broken])).toEqual([
+      ["[a + b] · breaks a rule", true],
+      ["breaks a rule", true],
+    ]);
+  });
 });

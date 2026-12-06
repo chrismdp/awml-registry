@@ -788,13 +788,13 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
 }
 
 // The lit part's jump buttons (#137), each on its line JUMP.out from the part's
-// edge, spread on a side where they crowd, and hidden where that would push one
-// off its line (buttonsAt), the same size on the screen whatever the zoom:
-// filled for a line out and outlined for a line in, its arrow the way the line
-// runs. They are the part's own, so the pointer or the focus on one keeps the
-// part lit, and they never drag it or pan. Behind them, and behind the part, an
-// unseen zone round the part and its buttons (zoneOf) is the part's own too, so
-// the pointer on its way from the part to a button keeps the part lit (#142).
+// edge, and only where it doesn't crowd the one before it on its side
+// (buttonsAt), the same size on the screen whatever the zoom: filled for a
+// line out and outlined for a line in, its arrow the way the line runs. They
+// are the part's own, so the pointer or the focus on one keeps the part lit,
+// and they never drag it or pan. Behind them, and behind the part, an unseen
+// zone round the part and its buttons (zoneOf) is the part's own too, so the
+// pointer on its way from the part to a button keeps the part lit (#142).
 // `origin` is where the part is in the drawing, and `size` its size.
 function JumpButtons({ jumps, on, origin, size }: { jumps: Jump[]; on: JumpOn; origin: Point; size: { width: number; height: number } }) {
   const zoom = useStore((s) => s.transform[2]);
@@ -818,31 +818,41 @@ function JumpButtons({ jumps, on, origin, size }: { jumps: Jump[]; on: JumpOn; o
       </svg>
       {jumps.flatMap((j) => {
         const m = middles.get(j.line);
-        if (!m) return [];
-        const at = local(m);
-        return [
-          <button
-            key={j.line}
-            type="button"
-            className={`flow-jump ${j.way} nodrag nopan`}
-            style={{ left: at.x, top: at.y, transform: `scale(${1 / zoom})` }}
-            aria-label={`${j.way === "out" ? "Jump to" : "Jump back to"} ${j.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              on.jump(j);
-            }}
-            onPointerEnter={(e) => e.pointerType === "mouse" && on.preview(j)}
-            onPointerLeave={() => on.preview(undefined)}
-            onFocus={(e) => e.currentTarget.matches(":focus-visible") && on.preview(j)}
-            onBlur={() => on.preview(undefined)}
-          >
-            <svg viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${arrowAngle(j)}deg)` }}>
-              <path d="M1.5 6 H10 M6.5 2.5 L10 6 L6.5 9.5" />
-            </svg>
-          </button>,
-        ];
+        return m ? [<JumpButton key={j.line} jump={j} on={on} at={local(m)} zoom={zoom} />] : [];
       })}
     </>
+  );
+}
+
+// One jump button, at `at` in its part. One hovered or focused previews its
+// jump, and stops when the pointer or the focus leaves it, or when it goes,
+// as zooming out may hide it, with no leave or blur (#142).
+function JumpButton({ jump: j, on, at, zoom }: { jump: Jump; on: JumpOn; at: Point; zoom: number }) {
+  const previewing = useRef(false);
+  const preview = (yes: boolean) => {
+    previewing.current = yes;
+    on.preview(yes ? j : undefined);
+  };
+  useEffect(() => () => void (previewing.current && on.preview(undefined)), [on]);
+  return (
+    <button
+      type="button"
+      className={`flow-jump ${j.way} nodrag nopan`}
+      style={{ left: at.x, top: at.y, transform: `scale(${1 / zoom})` }}
+      aria-label={`${j.way === "out" ? "Jump to" : "Jump back to"} ${j.name}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        on.jump(j);
+      }}
+      onPointerEnter={(e) => e.pointerType === "mouse" && preview(true)}
+      onPointerLeave={() => preview(false)}
+      onFocus={(e) => e.currentTarget.matches(":focus-visible") && preview(true)}
+      onBlur={() => preview(false)}
+    >
+      <svg viewBox="0 0 12 12" aria-hidden="true" style={{ transform: `rotate(${arrowAngle(j)}deg)` }}>
+        <path d="M1.5 6 H10 M6.5 2.5 L10 6 L6.5 9.5" />
+      </svg>
+    </button>
   );
 }
 
