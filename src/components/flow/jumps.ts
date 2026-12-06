@@ -7,13 +7,13 @@ import type { Drawing, Point, Rect, Route } from "./drawing";
 // buttons and the preview are drawn in FlowCanvas.tsx, and Back in Drawing.tsx.
 
 // On the screen: a button's size, and the least it shrinks to where lines
-// crowd (#142); the room between a button and the lit part's edge, and
+// crowd, so it never vanishes (#142); the room between a button and the lit part's edge, and
 // between two buttons side by side; how far round the part and its buttons
 // the pointer keeps the part lit (#142); the gap between a button and its
 // preview, and the preview's least distance from the frame's edges. Then how
 // long the camera takes; how long a touch shows the preview before it jumps;
 // and how many jumps Back keeps.
-export const JUMP = { button: 24, least: 12, pad: 4, space: 2, reach: 10, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
+export const JUMP = { button: 24, least: 4, pad: 4, space: 2, reach: 10, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
 
 // A jump button shown: its middle, in the drawing, and its size on the screen.
 export type Button = Point & { size: number };
@@ -75,28 +75,20 @@ export const buttonAt = (j: Pick<Jump, "at" | "dir">, zoom: number, size: number
   return { x: j.at.x + j.dir.x * out, y: j.at.y + j.dir.y * out, size };
 };
 
-// The jump buttons shown, by line, at `zoom`, each on its line at buttonAt
+// Every jump button, by line, at `zoom`, each on its line at buttonAt
 // (#142). On each side of the lit part, the buttons are as big as the room
 // between the lines there leaves, JUMP.space apart on the screen, up to
 // JUMP.button across, so where lines meet the part close together, or the
-// zoom is low, they shrink rather than crowd or leave their lines. Below
-// JUMP.least they would be too small to see or to hit, so there they stay
-// that size, and a line has one only where it meets the part room enough from
-// every other line on that side with one (spacings): zoomed in, every line
-// has its button; zoomed far out, fewer do. Zooming in only ever adds
-// buttons, and only ever grows them.
+// zoom is low, they shrink rather than crowd or leave their lines, and every
+// line keeps its button at any zoom, down to JUMP.least across, decided by the
+// maintainer on 2026-12-06. Zooming in only ever grows them.
 export function buttonsAt(jumps: Pick<Jump, "line" | "at" | "dir">[], zoom: number): Map<string, Button> {
   const at = new Map<string, Button>();
   for (const [axis, lines] of sidesOf(jumps)) {
     const along = lines.map((j) => j.at[axis]);
     const closest = along.slice(1).reduce((least, p, k) => Math.min(least, p - along[k]), Infinity) * zoom;
-    const size = Math.min(JUMP.button, closest - JUMP.space);
-    if (size >= JUMP.least) {
-      for (const j of lines) at.set(j.line, buttonAt(j, zoom, size));
-      continue;
-    }
-    const room = spacings(lines, axis);
-    for (const j of lines) if (room.get(j.line)! * zoom >= JUMP.least + JUMP.space - 1e-9) at.set(j.line, buttonAt(j, zoom, JUMP.least));
+    const size = Math.max(JUMP.least, Math.min(JUMP.button, closest - JUMP.space));
+    for (const j of lines) at.set(j.line, buttonAt(j, zoom, size));
   }
   return at;
 }
@@ -111,31 +103,6 @@ function sidesOf<J extends Pick<Jump, "at" | "dir">>(jumps: J[]): ["x" | "y", J[
     const axis = side === "top" || side === "bottom" ? "x" : "y";
     return [axis, [...lines].sort((a, b) => a.at[axis] - b.at[axis])];
   });
-}
-
-// For the lines on one side, in order along it, each line's most room
-// between buttons, in the drawing, at which it still has one: the first line
-// along it comes first, with all the room there is; then, again and again,
-// the line furthest from those before it, the first along the side on a tie,
-// with that distance as its room. So the buttons shown at any spacing are
-// spread along the side, each at least that far from the rest, and a closer
-// spacing only adds to them.
-function spacings(lines: Pick<Jump, "line" | "at">[], axis: "x" | "y"): Map<string, number> {
-  const room = new Map<string, number>();
-  const left = [...lines];
-  const chosen: number[] = [];
-  while (left.length) {
-    let best = 0;
-    let far = -1;
-    left.forEach((j, k) => {
-      const d = chosen.length ? Math.min(...chosen.map((p) => Math.abs(j.at[axis] - p))) : Infinity;
-      if (d > far) [best, far] = [k, d];
-    });
-    const [j] = left.splice(best, 1);
-    chosen.push(j.at[axis]);
-    room.set(j.line, far);
-  }
-  return room;
 }
 
 // Where the pointer keeps the lit part lit while its buttons show (#142): the

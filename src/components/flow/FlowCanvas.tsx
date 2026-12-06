@@ -793,8 +793,7 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
 
 // The lit part's jump buttons (#137), each on its line JUMP.pad clear of the
 // part's edge, as big on the screen as the room between the lines on its side
-// leaves, from JUMP.button down to JUMP.least, and below that only where it
-// doesn't crowd the others (buttonsAt): filled for a line out and outlined for
+// leaves, from JUMP.button down to JUMP.least (buttonsAt): filled for a line out and outlined for
 // a line in, its arrow the way the line runs. They are the part's own, so the
 // pointer or the focus on one keeps the part lit, and they never drag it or
 // pan. Behind them, and behind the part, an unseen zone round the part and its

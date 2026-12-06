@@ -334,35 +334,32 @@ describe("jump buttons on one side of the lit part (#142)", () => {
     for (const zoom of [2, 1, 0.5, 0.25]) for (const [line, b] of buttonsAt([...top, bottom], zoom)) expect(b).toEqual(buttonAt([...top, bottom].find((j) => j.line === line)!, zoom, b.size));
   });
 
-  it("shrink where lines crowd, so every line keeps its button, until they are JUMP.least across", () => {
+  it("shrink where lines crowd, so every line keeps its button at any zoom", () => {
     // 28px apart on the screen: full size.
     expect(sizes(top, 2)).toEqual({ t0: JUMP.button, t1: JUMP.button, t2: JUMP.button, t3: JUMP.button });
-    // 14px apart, as the server spaces lines, at 100%: every line's, JUMP.space apart.
+    // 14px apart, as the server spaces lines, at 100%: JUMP.space apart.
     expect(sizes(top, 1)).toEqual({ t0: 12, t1: 12, t2: 12, t3: 12 });
-    expect(JUMP.least).toBe(12);
-    // Closer still: JUMP.least across, on the lines furthest apart.
-    expect(sizes(top, 0.5)).toEqual({ t0: JUMP.least, t3: JUMP.least });
-    expect(sizes(top, 0.25)).toEqual({ t0: JUMP.least });
+    // 7px apart at 50%, and down to JUMP.least, never gone.
+    expect(sizes(top, 0.5)).toEqual({ t0: 5, t1: 5, t2: 5, t3: 5 });
+    expect(sizes(top, 0.1)).toEqual({ t0: JUMP.least, t1: JUMP.least, t2: JUMP.least, t3: JUMP.least });
   });
 
-  it("never touch each other on the screen", () => {
-    for (const zoom of [2, 1.5, 1, 0.8, 0.7, 0.5, 0.25]) {
+  it("never touch each other on the screen while there is room for them", () => {
+    for (const zoom of [2, 1.5, 1, 0.8, 0.7, 0.5, 0.45]) {
       const shown = [...buttonsAt(top, zoom).values()].sort((a, b) => a.x - b.x);
       for (let k = 1; k < shown.length; k++) expect((shown[k].x - shown[k - 1].x) * zoom - shown[k].size).toBeGreaterThanOrEqual(JUMP.space - 1e-6);
     }
   });
 
-  it("only ever gain buttons, and grow, as the zoom rises, however unevenly the lines meet the part", () => {
+  it("only ever grow as the zoom rises", () => {
     const uneven = [0, 20, 30, 33, 70].map((x, k) => ({ line: `u${k}`, at: { x, y: 50 }, dir: { x: 0, y: -1 } }));
     let before: Record<string, number> = {};
     for (let zoom = 0.1; zoom <= 10; zoom *= 1.1) {
       const now = sizes(uneven, zoom);
+      expect(Object.keys(now)).toHaveLength(5);
       for (const [line, size] of Object.entries(before)) expect(now[line]).toBeGreaterThanOrEqual(size);
       before = now;
     }
-    expect(Object.keys(before)).toHaveLength(5);
-    // At a spacing too close for every line's, the furthest apart keep theirs.
-    expect(Object.keys(sizes(uneven, (JUMP.least + JUMP.space) / 30))).toEqual(["u0", "u3", "u4"]);
   });
 
   it("on other sides don't shrink or hide each other", () => {
