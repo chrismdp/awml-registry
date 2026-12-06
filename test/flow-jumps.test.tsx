@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BackControl } from "@/components/Drawing";
 import { connections, type Drawing, type Rect } from "@/components/flow/drawing";
 import { bareLines, EDGE_TYPES, JumpPreviewCard, landOn, linesOf, litLines, litNodes, litOf, NODE_TYPES, nodesOf, withJumps, type Lights } from "@/components/flow/FlowCanvas";
-import { arrowAngle, buttonAt, buttonsAt, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, zoneOf, type History, type Jump, type Stop } from "@/components/flow/jumps";
+import { arrowAngle, buttonAt, buttonsAt, disjoint, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, zoneOf, type History, type Jump, type Stop } from "@/components/flow/jumps";
 import { atServer } from "@/components/flow/physics";
 import { notesBy } from "@/components/flow/StaticDrawing";
 import { layOut } from "@/server/drawing";
@@ -388,6 +388,24 @@ describe("the zone round a lit part and its buttons (#142)", () => {
         expect(inside(zone, { x: b.x + JUMP.button / 2 / zoom, y: b.y })).toBe(true);
       }
     }
+  });
+
+  it("is cut once wherever another part, box or note icon is, however they overlap", () => {
+    // A scope's box with a part in it, and a note icon hanging over that part and past the box.
+    const boxes = [
+      { x: 0, y: 0, width: 100, height: 100 },
+      { x: 20, y: 20, width: 40, height: 30 },
+      { x: 50, y: 40, width: 70, height: 20 },
+    ];
+    const cut = disjoint(boxes);
+    // An even-odd fill of a frame round them all and the cuts: a point is cut when it is in
+    // exactly one cut, which is so wherever it is in any box, and nowhere else.
+    const count = (p: { x: number; y: number }) => cut.filter((r) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height).length;
+    for (let x = -5; x < 130; x += 3.7)
+      for (let y = -5; y < 110; y += 3.7) {
+        const inBox = boxes.some((r) => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height);
+        expect(count({ x, y }), `${x},${y}`).toBe(inBox ? 1 : 0);
+      }
   });
 
   it("reaches only JUMP.reach past the part where no button is", () => {

@@ -158,6 +158,32 @@ export function zoneOf(part: Rect, buttons: Iterable<Point & { size?: number }>,
   return hull(points);
 }
 
+// The area some boxes cover, as boxes that don't overlap, so an even-odd
+// clip path of a box round them and these cuts every one out once, however
+// the boxes given overlap (#142): each row between the boxes' edges, in runs
+// along it that the boxes cover. The boxes given are a lit part's near
+// neighbours, so their edges are few.
+export function disjoint(boxes: Rect[]): Rect[] {
+  const xs = [...new Set(boxes.flatMap((b) => [b.x, b.x + b.width]))].sort((a, b) => a - b);
+  const ys = [...new Set(boxes.flatMap((b) => [b.y, b.y + b.height]))].sort((a, b) => a - b);
+  const covered = (x: number, y: number) => boxes.some((b) => x > b.x && x < b.x + b.width && y > b.y && y < b.y + b.height);
+  const out: Rect[] = [];
+  for (let r = 0; r + 1 < ys.length; r++) {
+    const y = (ys[r] + ys[r + 1]) / 2;
+    let run: number | undefined;
+    for (let c = 0; c + 1 < xs.length; c++) {
+      const inside = covered((xs[c] + xs[c + 1]) / 2, y);
+      if (inside && run === undefined) run = xs[c];
+      if (run !== undefined && (!inside || c + 2 === xs.length)) {
+        const end = inside ? xs[c + 1] : xs[c];
+        out.push({ x: run, y: ys[r], width: end - run, height: ys[r + 1] - ys[r] });
+        run = undefined;
+      }
+    }
+  }
+  return out;
+}
+
 // The convex hull of some points, its corners clockwise on the screen from
 // the leftmost (Andrew's monotone chain).
 function hull(points: Point[]): Point[] {

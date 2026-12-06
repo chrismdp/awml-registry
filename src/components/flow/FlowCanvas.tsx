@@ -40,7 +40,7 @@ import {
 } from "./drawing";
 import { LabelGraphic, LineGraphic, NoteIcon, NOTE_R, PartGraphic, roundedPath, ScopeGraphic } from "./Graphic";
 import type { Inset } from "../viewport";
-import { arrowAngle, buttonsAt, JUMP, jumpMotion, jumpsOf, jumpView, previewAt, zoneOf, type Jump, type Stop } from "./jumps";
+import { arrowAngle, buttonsAt, disjoint, JUMP, jumpMotion, jumpsOf, jumpView, previewAt, zoneOf, type Jump, type Stop } from "./jumps";
 import { startPhysics, type Body, type Physics } from "./physics";
 import { clickOf, DRAG, Gesture, hrefOf, Press, tapOf } from "../links";
 import { notesBy, wholeNotes } from "./StaticDrawing";
@@ -800,7 +800,7 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
 // pan. Behind them, and behind the part, an unseen zone round the part and its
 // buttons (zoneOf) is the part's own too, so the pointer on its way from the
 // part to a button keeps the part lit (#142). The zone has a hole where any
-// other part, box or note icon is, so zoomed out, where it reaches over a
+// other part, box or note icon is, cut once however they overlap (disjoint), so zoomed out, where it reaches over a
 // neighbour, that neighbour still lights and opens. `id` is the lit part's,
 // `origin` where it is in the drawing, and `size` its size.
 function JumpButtons({ id, jumps, on, origin, size }: { id: string; jumps: Jump[]; on: JumpOn; origin: Point; size: { width: number; height: number } }) {
@@ -839,7 +839,7 @@ function JumpButtons({ id, jumps, on, origin, size }: { id: string; jumps: Jump[
         viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`}
       >
         <clipPath id={clip}>
-          <path clipRule="evenodd" d={[box, ...holes].map(rect).join("")} />
+          <path clipRule="evenodd" d={[box, ...disjoint(holes)].map(rect).join("")} />
         </clipPath>
         <polygon points={zone.map((p) => `${p.x},${p.y}`).join(" ")} clipPath={`url(#${clip})`} />
       </svg>
