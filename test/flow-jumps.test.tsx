@@ -108,12 +108,15 @@ describe("a lit part's jump buttons", () => {
       // The lit part's end of the line, on its edge.
       expect(j.at).toEqual(j.end === "start" ? points[0] : points.at(-1));
       expect(onEdge(j.at, plan), j.line).toBe(true);
-      // The button's middle on the line, JUMP.out from the edge, and so outside the part.
+      // The button's middle on the line, half a button and JUMP.pad from the edge, so a gap
+      // of JUMP.pad lies between the button and the part (#142).
       const c = buttonAt(j, 1);
-      expect(Math.hypot(c.x - j.at.x, c.y - j.at.y)).toBeCloseTo(JUMP.out);
+      expect(Math.hypot(c.x - j.at.x, c.y - j.at.y)).toBeCloseTo(JUMP.button / 2 + JUMP.pad);
       expect(inside(c, plan), j.line).toBe(false);
-      // Half as far in the drawing at twice the zoom, so it is as far out on the screen.
-      expect(Math.hypot(buttonAt(j, 2).x - j.at.x, buttonAt(j, 2).y - j.at.y)).toBeCloseTo(JUMP.out / 2);
+      // Half as far in the drawing at twice the zoom, so it is as far out on the screen, and a
+      // smaller button as far clear of the edge.
+      expect(Math.hypot(buttonAt(j, 2).x - j.at.x, buttonAt(j, 2).y - j.at.y)).toBeCloseTo((JUMP.button / 2 + JUMP.pad) / 2);
+      expect(Math.hypot(buttonAt(j, 1, 12).x - j.at.x, buttonAt(j, 1, 12).y - j.at.y)).toBeCloseTo(6 + JUMP.pad);
     }
   });
 
@@ -284,7 +287,7 @@ describe("a jump button hovered or focused", () => {
     const frame = { width: 800, height: 600 };
     const jump = (way: "in" | "out", dir: { x: number; y: number }) => ({ way, dir }) as Jump;
     const gap = JUMP.button / 2 + JUMP.gap;
-    // A lit part above the button, its bottom JUMP.out above the button's middle.
+    // A lit part above the button, its bottom just above the button.
     expect(previewAt({ x: 300, y: 200 }, size, frame, jump("out", { x: 0, y: 1 }), { x: 250, y: 120, width: 100, height: 68 })).toEqual({ x: 220, y: 200 + gap });
     // A line in from above: above the button, centred on the line, clear of the lit part below.
     expect(previewAt({ x: 300, y: 300 }, size, frame, jump("in", { x: 0, y: -1 }), { x: 250, y: 312, width: 100, height: 68 })).toEqual({ x: 220, y: 300 - gap - 80 });
@@ -325,38 +328,45 @@ describe("jump buttons on one side of the lit part (#142)", () => {
   // Four lines into a part's top, 14px apart, as the server spaces them, and one into its bottom.
   const top = [0, 1, 2, 3].map((k) => ({ line: `t${k}`, at: { x: 100 + 14 * k, y: 50 }, dir: { x: 0, y: -1 } }));
   const bottom = { line: "b", at: { x: 104, y: 120 }, dir: { x: 0, y: 1 } };
+  const sizes = (jumps: typeof top, zoom: number) => Object.fromEntries([...buttonsAt(jumps, zoom)].map(([line, b]) => [line, b.size]));
 
-  it("are each on its line, JUMP.out from the part, never moved along the side", () => {
-    for (const zoom of [2, 1, 0.5, 0.25]) for (const [line, p] of buttonsAt([...top, bottom], zoom)) expect(p).toEqual(buttonAt([...top, bottom].find((j) => j.line === line)!, zoom));
+  it("are each on its line, JUMP.pad clear of the part, never moved along the side", () => {
+    for (const zoom of [2, 1, 0.5, 0.25]) for (const [line, b] of buttonsAt([...top, bottom], zoom)) expect(b).toEqual(buttonAt([...top, bottom].find((j) => j.line === line)!, zoom, b.size));
   });
 
-  it("show every line's button zoomed in, and fewer zoomed out, each a button's width or more from the next on the screen", () => {
-    const shown = (zoom: number) => [...buttonsAt(top, zoom).keys()];
-    expect(shown(2)).toEqual(["t0", "t1", "t2", "t3"]);
-    expect(shown(1)).toEqual(["t0", "t3"]);
-    expect(shown(0.5)).toEqual(["t0"]);
-    for (const zoom of [2, 1.5, 1, 0.7, 0.5, 0.25]) {
-      const xs = [...buttonsAt(top, zoom).values()].map((p) => p.x * zoom);
-      for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1]).toBeGreaterThanOrEqual(JUMP.button - 1e-6);
+  it("shrink where lines crowd, so every line keeps its button, until they are JUMP.least across", () => {
+    // 28px apart on the screen: full size.
+    expect(sizes(top, 2)).toEqual({ t0: JUMP.button, t1: JUMP.button, t2: JUMP.button, t3: JUMP.button });
+    // 14px apart, as the server spaces lines, at 100%: every line's, JUMP.space apart.
+    expect(sizes(top, 1)).toEqual({ t0: 12, t1: 12, t2: 12, t3: 12 });
+    expect(JUMP.least).toBe(12);
+    // Closer still: JUMP.least across, on the lines furthest apart.
+    expect(sizes(top, 0.5)).toEqual({ t0: JUMP.least, t3: JUMP.least });
+    expect(sizes(top, 0.25)).toEqual({ t0: JUMP.least });
+  });
+
+  it("never touch each other on the screen", () => {
+    for (const zoom of [2, 1.5, 1, 0.8, 0.7, 0.5, 0.25]) {
+      const shown = [...buttonsAt(top, zoom).values()].sort((a, b) => a.x - b.x);
+      for (let k = 1; k < shown.length; k++) expect((shown[k].x - shown[k - 1].x) * zoom - shown[k].size).toBeGreaterThanOrEqual(JUMP.space - 1e-6);
     }
   });
 
-  it("only ever gain buttons as the zoom rises, spread along the side, however unevenly the lines meet it", () => {
+  it("only ever gain buttons, and grow, as the zoom rises, however unevenly the lines meet the part", () => {
     const uneven = [0, 20, 30, 33, 70].map((x, k) => ({ line: `u${k}`, at: { x, y: 50 }, dir: { x: 0, y: -1 } }));
-    const shown = (zoom: number) => [...buttonsAt(uneven, zoom).keys()];
-    let before: string[] = [];
+    let before: Record<string, number> = {};
     for (let zoom = 0.1; zoom <= 10; zoom *= 1.1) {
-      const now = shown(zoom);
-      expect(now).toEqual(expect.arrayContaining(before));
-      const xs = now.map((l) => uneven.find((j) => j.line === l)!.at.x * zoom).sort((a, b) => a - b);
-      for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1]).toBeGreaterThanOrEqual(JUMP.button - 1e-6);
+      const now = sizes(uneven, zoom);
+      for (const [line, size] of Object.entries(before)) expect(now[line]).toBeGreaterThanOrEqual(size);
       before = now;
     }
-    expect(shown(JUMP.button / 30)).toEqual(["u0", "u3", "u4"]);
+    expect(Object.keys(before)).toHaveLength(5);
+    // At a spacing too close for every line's, the furthest apart keep theirs.
+    expect(Object.keys(sizes(uneven, (JUMP.least + JUMP.space) / 30))).toEqual(["u0", "u3", "u4"]);
   });
 
-  it("on other sides don't hide each other", () => {
-    expect(buttonsAt([top[0], bottom], 0.1).size).toBe(2);
+  it("on other sides don't shrink or hide each other", () => {
+    expect(sizes([top[0], bottom], 0.1)).toEqual({ t0: JUMP.button, b: JUMP.button });
   });
 });
 
@@ -370,7 +380,8 @@ describe("the zone round a lit part and its buttons (#142)", () => {
 
   it("holds the part, every button and the way from the part to each, at any zoom", () => {
     for (const zoom of [2, 1, 0.5]) {
-      const buttons = [{ x: -40 / zoom, y: 60 + JUMP.out / zoom }, { x: 100, y: -JUMP.out / zoom }, { x: 220, y: 30 }];
+      const out = (JUMP.button / 2 + JUMP.pad) / zoom;
+      const buttons = [{ x: -40 / zoom, y: 60 + out }, { x: 100, y: -out }, { x: 220, y: 30 }];
       const zone = zoneOf(part, buttons, zoom);
       for (const b of buttons) {
         for (let t = 0; t <= 1; t += 0.1) expect(inside(zone, { x: 100 + (b.x - 100) * t, y: 30 + (b.y - 30) * t })).toBe(true);

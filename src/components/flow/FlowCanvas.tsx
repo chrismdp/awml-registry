@@ -791,24 +791,25 @@ export function DescriptionButton({ title, open, at, onOpen }: { title: string; 
   );
 }
 
-// The lit part's jump buttons (#137), each on its line JUMP.out from the part's
-// edge, and only where it doesn't crowd the one before it on its side
-// (buttonsAt), the same size on the screen whatever the zoom: filled for a
-// line out and outlined for a line in, its arrow the way the line runs. They
-// are the part's own, so the pointer or the focus on one keeps the part lit,
-// and they never drag it or pan. Behind them, and behind the part, an unseen
-// zone round the part and its buttons (zoneOf) is the part's own too, so the
-// pointer on its way from the part to a button keeps the part lit (#142). The
-// zone has a hole where any other part, box or note icon is, so zoomed out,
-// where it reaches over a neighbour, that neighbour still lights and opens.
-// `id` is the lit part's, `origin` where it is in the drawing, and `size` its size.
+// The lit part's jump buttons (#137), each on its line JUMP.pad clear of the
+// part's edge, as big on the screen as the room between the lines on its side
+// leaves, from JUMP.button down to JUMP.least, and below that only where it
+// doesn't crowd the others (buttonsAt): filled for a line out and outlined for
+// a line in, its arrow the way the line runs. They are the part's own, so the
+// pointer or the focus on one keeps the part lit, and they never drag it or
+// pan. Behind them, and behind the part, an unseen zone round the part and its
+// buttons (zoneOf) is the part's own too, so the pointer on its way from the
+// part to a button keeps the part lit (#142). The zone has a hole where any
+// other part, box or note icon is, so zoomed out, where it reaches over a
+// neighbour, that neighbour still lights and opens. `id` is the lit part's,
+// `origin` where it is in the drawing, and `size` its size.
 function JumpButtons({ id, jumps, on, origin, size }: { id: string; jumps: Jump[]; on: JumpOn; origin: Point; size: { width: number; height: number } }) {
   const zoom = useStore((s) => s.transform[2]);
   const nodes = useStore((s) => s.nodes) as FlowNode[];
   const clip = "jump-zone" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const middles = buttonsAt(jumps, zoom);
   const local = (p: Point) => ({ x: p.x - origin.x, y: p.y - origin.y });
-  const zone = zoneOf({ x: 0, y: 0, width: size.width, height: size.height }, [...middles.values()].map(local), zoom);
+  const zone = zoneOf({ x: 0, y: 0, width: size.width, height: size.height }, [...middles.values()].map((m) => ({ ...local(m), size: m.size })), zoom);
   const xs = zone.map((p) => p.x);
   const ys = zone.map((p) => p.y);
   const box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
@@ -844,16 +845,17 @@ function JumpButtons({ id, jumps, on, origin, size }: { id: string; jumps: Jump[
       </svg>
       {jumps.flatMap((j) => {
         const m = middles.get(j.line);
-        return m ? [<JumpButton key={j.line} jump={j} on={on} at={local(m)} zoom={zoom} />] : [];
+        return m ? [<JumpButton key={j.line} jump={j} on={on} at={local(m)} scale={m.size / JUMP.button / zoom} />] : [];
       })}
     </>
   );
 }
 
-// One jump button, at `at` in its part. One hovered or focused previews its
+// One jump button, at `at` in its part, drawn JUMP.button across and scaled
+// by `scale`, to its size on the screen whatever the zoom. One hovered or focused previews its
 // jump, and stops when the pointer or the focus leaves it, or when it goes,
 // as zooming out may hide it, with no leave or blur (#142).
-function JumpButton({ jump: j, on, at, zoom }: { jump: Jump; on: JumpOn; at: Point; zoom: number }) {
+function JumpButton({ jump: j, on, at, scale }: { jump: Jump; on: JumpOn; at: Point; scale: number }) {
   const previewing = useRef(false);
   const preview = (yes: boolean) => {
     previewing.current = yes;
@@ -864,7 +866,7 @@ function JumpButton({ jump: j, on, at, zoom }: { jump: Jump; on: JumpOn; at: Poi
     <button
       type="button"
       className={`flow-jump ${j.way} nodrag nopan`}
-      style={{ left: at.x, top: at.y, transform: `scale(${1 / zoom})` }}
+      style={{ left: at.x, top: at.y, transform: `scale(${scale})` }}
       aria-label={`${j.way === "out" ? "Jump to" : "Jump back to"} ${j.name}`}
       onClick={(e) => {
         e.stopPropagation();

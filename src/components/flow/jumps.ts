@@ -6,13 +6,17 @@ import type { Drawing, Point, Rect, Route } from "./drawing";
 // end, and lights it. Back walks the jumps back. This is the geometry; the
 // buttons and the preview are drawn in FlowCanvas.tsx, and Back in Drawing.tsx.
 
-// A button's size and how far its middle sits out from the lit part's edge,
-// on the screen, which is also how far apart the middles of two on one side
-// keep; how far round the part and its buttons the pointer keeps the part
-// lit (#142); the gap between it and its preview, and the preview's least
-// distance from the frame's edges; how long the camera takes; how long a
-// touch shows the preview before it jumps; and how many jumps Back keeps.
-export const JUMP = { button: 24, out: 12, reach: 10, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
+// On the screen: a button's size, and the least it shrinks to where lines
+// crowd (#142); the room between a button and the lit part's edge, and
+// between two buttons side by side; how far round the part and its buttons
+// the pointer keeps the part lit (#142); the gap between a button and its
+// preview, and the preview's least distance from the frame's edges. Then how
+// long the camera takes; how long a touch shows the preview before it jumps;
+// and how many jumps Back keeps.
+export const JUMP = { button: 24, least: 12, pad: 4, space: 2, reach: 10, gap: 8, margin: 8, duration: 400, touch: 350, history: 10 };
+
+// A jump button shown: its middle, in the drawing, and its size on the screen.
+export type Button = Point & { size: number };
 
 // A jump along one of the lit part's lines to the part at its other end,
 // `to`, named `name`: "out" when the line runs out of the lit part, "in" when
@@ -63,63 +67,83 @@ export function jumpsOf(d: Pick<Drawing, "parts" | "scopes" | "lines">, lit: str
   return jumps;
 }
 
-// A jump button's middle, in the drawing, at `zoom`: on its line, JUMP.out
-// on the screen out from the lit part's edge.
-export const buttonAt = (j: Pick<Jump, "at" | "dir">, zoom: number): Point => ({ x: j.at.x + (j.dir.x * JUMP.out) / zoom, y: j.at.y + (j.dir.y * JUMP.out) / zoom });
+// A jump button's middle, in the drawing, at `zoom`, for a button `size`
+// across on the screen: on its line, JUMP.pad on the screen clear of the lit
+// part's edge.
+export const buttonAt = (j: Pick<Jump, "at" | "dir">, zoom: number, size: number = JUMP.button): Button => {
+  const out = (size / 2 + JUMP.pad) / zoom;
+  return { x: j.at.x + j.dir.x * out, y: j.at.y + j.dir.y * out, size };
+};
 
-// The middles of the jump buttons shown, by line, in the drawing, at `zoom`:
-// each on its line at buttonAt (#142). Where lines meet one side of the lit
-// part closer together than a button's width on the screen, a button for each would
-// crowd, and moving them apart along the side took them off their lines, most
-// of all zoomed out. So a line gets a button only where it meets the part at
-// least a button's width on the screen from every other line on that side with one:
-// zoomed in, every line has its button; zoomed out, fewer do, and each one
-// shown is on its line. Zooming in only ever adds buttons (spacings).
-export function buttonsAt(jumps: Pick<Jump, "line" | "at" | "dir">[], zoom: number): Map<string, Point> {
-  const space = JUMP.button / zoom;
-  const room = spacings(jumps);
-  const at = new Map<string, Point>();
-  for (const j of jumps) if (room.get(j.line)! >= space - 1e-9) at.set(j.line, buttonAt(j, zoom));
+// The jump buttons shown, by line, at `zoom`, each on its line at buttonAt
+// (#142). On each side of the lit part, the buttons are as big as the room
+// between the lines there leaves, JUMP.space apart on the screen, up to
+// JUMP.button across, so where lines meet the part close together, or the
+// zoom is low, they shrink rather than crowd or leave their lines. Below
+// JUMP.least they would be too small to see or to hit, so there they stay
+// that size, and a line has one only where it meets the part room enough from
+// every other line on that side with one (spacings): zoomed in, every line
+// has its button; zoomed far out, fewer do. Zooming in only ever adds
+// buttons, and only ever grows them.
+export function buttonsAt(jumps: Pick<Jump, "line" | "at" | "dir">[], zoom: number): Map<string, Button> {
+  const at = new Map<string, Button>();
+  for (const [axis, lines] of sidesOf(jumps)) {
+    const along = lines.map((j) => j.at[axis]);
+    const closest = along.slice(1).reduce((least, p, k) => Math.min(least, p - along[k]), Infinity) * zoom;
+    const size = Math.min(JUMP.button, closest - JUMP.space);
+    if (size >= JUMP.least) {
+      for (const j of lines) at.set(j.line, buttonAt(j, zoom, size));
+      continue;
+    }
+    const room = spacings(lines, axis);
+    for (const j of lines) if (room.get(j.line)! * zoom >= JUMP.least + JUMP.space - 1e-9) at.set(j.line, buttonAt(j, zoom, JUMP.least));
+  }
   return at;
 }
 
-// For each line, the most room between buttons, in the drawing, at which it
-// still has one. On each side, the first line along it comes first, with all
-// the room there is; then, again and again, the line furthest from those
-// before it, the first along the side on a tie, with that distance as its
-// room. So the buttons shown at any spacing are spread along the side, each at
-// least that far from the rest, and a closer spacing only adds to them.
-function spacings(jumps: Pick<Jump, "line" | "at" | "dir">[]): Map<string, number> {
+// The lit part's lines by the side they leave it from, each side's in order
+// along it, with the axis it runs along.
+function sidesOf<J extends Pick<Jump, "at" | "dir">>(jumps: J[]): ["x" | "y", J[]][] {
   const sideOf = (d: Point) => (Math.abs(d.y) >= Math.abs(d.x) ? (d.y < 0 ? "top" : "bottom") : d.x < 0 ? "left" : "right");
-  const sides = new Map<string, typeof jumps>();
+  const sides = new Map<string, J[]>();
   for (const j of jumps) sides.set(sideOf(j.dir), [...(sides.get(sideOf(j.dir)) ?? []), j]);
-  const room = new Map<string, number>();
-  for (const [side, lines] of sides) {
+  return [...sides].map(([side, lines]) => {
     const axis = side === "top" || side === "bottom" ? "x" : "y";
-    const left = [...lines].sort((a, b) => a.at[axis] - b.at[axis]);
-    const chosen: number[] = [];
-    while (left.length) {
-      let best = 0;
-      let far = -1;
-      left.forEach((j, k) => {
-        const d = chosen.length ? Math.min(...chosen.map((p) => Math.abs(j.at[axis] - p))) : Infinity;
-        if (d > far) [best, far] = [k, d];
-      });
-      const [j] = left.splice(best, 1);
-      chosen.push(j.at[axis]);
-      room.set(j.line, far);
-    }
+    return [axis, [...lines].sort((a, b) => a.at[axis] - b.at[axis])];
+  });
+}
+
+// For the lines on one side, in order along it, each line's most room
+// between buttons, in the drawing, at which it still has one: the first line
+// along it comes first, with all the room there is; then, again and again,
+// the line furthest from those before it, the first along the side on a tie,
+// with that distance as its room. So the buttons shown at any spacing are
+// spread along the side, each at least that far from the rest, and a closer
+// spacing only adds to them.
+function spacings(lines: Pick<Jump, "line" | "at">[], axis: "x" | "y"): Map<string, number> {
+  const room = new Map<string, number>();
+  const left = [...lines];
+  const chosen: number[] = [];
+  while (left.length) {
+    let best = 0;
+    let far = -1;
+    left.forEach((j, k) => {
+      const d = chosen.length ? Math.min(...chosen.map((p) => Math.abs(j.at[axis] - p))) : Infinity;
+      if (d > far) [best, far] = [k, d];
+    });
+    const [j] = left.splice(best, 1);
+    chosen.push(j.at[axis]);
+    room.set(j.line, far);
   }
   return room;
 }
 
 // Where the pointer keeps the lit part lit while its buttons show (#142): the
 // smallest convex shape round the part's box, `part`, and every button shown,
-// at `buttons`, JUMP.reach on the screen round each, so the pointer crossing
+// at `buttons`, of its size, JUMP.reach on the screen round each, so the pointer crossing
 // from the part to a button, or from one button to the next, never leaves it.
 // Its corners in order, in the drawing, at `zoom`.
-export function zoneOf(part: Rect, buttons: Iterable<Point>, zoom: number): Point[] {
-  const r = (JUMP.button / 2 + JUMP.reach) / zoom;
+export function zoneOf(part: Rect, buttons: Iterable<Point & { size?: number }>, zoom: number): Point[] {
   const reach = JUMP.reach / zoom;
   const points: Point[] = [
     { x: part.x - reach, y: part.y - reach },
@@ -127,7 +151,10 @@ export function zoneOf(part: Rect, buttons: Iterable<Point>, zoom: number): Poin
     { x: part.x + part.width + reach, y: part.y + part.height + reach },
     { x: part.x - reach, y: part.y + part.height + reach },
   ];
-  for (const b of buttons) for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) points.push({ x: b.x + dx * r, y: b.y + dy * r });
+  for (const b of buttons) {
+    const r = ((b.size ?? JUMP.button) / 2 + JUMP.reach) / zoom;
+    for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) points.push({ x: b.x + dx * r, y: b.y + dy * r });
+  }
   return hull(points);
 }
 
