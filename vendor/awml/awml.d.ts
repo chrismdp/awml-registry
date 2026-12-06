@@ -48,6 +48,12 @@ export interface AWML {
   // the file wrote it, line breaks included, so a page must escape it.
   graphJSON(source: Sources, implementation?: string, descriptions?: Sources): string;
   graph(source: Sources, implementation?: string, descriptions?: Sources): unknown;
+  // What changed between two files of one workflow, the old one first, as awml
+  // diff does: its parts, scopes, notes, lines and errors, and as `file` the
+  // files' unified diff, which names a file given as text alone old or new. It
+  // throws what graph does for either file (AWML 0.11.2).
+  diffJSON(oldSource: string | NamedSource, newSource: string | NamedSource): string;
+  diff(oldSource: string | NamedSource, newSource: string | NamedSource): unknown;
   // One file of an older version upgraded, or a 0.3 or 0.2 security view and
   // its platform view joined, into one file of the current version, as awml
   // convert does; a current file comes back unchanged. Throws what stops it.
