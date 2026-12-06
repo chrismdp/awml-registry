@@ -424,8 +424,9 @@ export async function layOut(json: string): Promise<Drawings | Undrawn> {
 // The layout a stored drawing was made by: the pinned engine's tag, and a
 // number bumped by hand whenever the layout code here, or ELK's options,
 // change. A drawing stored under any other is stale, and laid out again
-// (issue #131). 2 from 2026-11-06, with the triggers along the top (#127).
-export const LAYOUT_VERSION = `${engine.version.tag}+layout.2`;
+// (issue #131). 2 from 2026-11-06, with the triggers along the top (#127); 3
+// from 2026-12-06, with parallel lines drawn as one (#142).
+export const LAYOUT_VERSION = `${engine.version.tag}+layout.3`;
 
 // The SHA-256 of a graph's JSON, which a drawing is stored and kept by.
 async function keyOf(json: string) {

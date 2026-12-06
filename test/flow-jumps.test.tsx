@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BackControl } from "@/components/Drawing";
 import { connections, type Drawing, type Rect } from "@/components/flow/drawing";
 import { bareLines, EDGE_TYPES, JumpPreviewCard, landOn, linesOf, litLines, litNodes, litOf, NODE_TYPES, nodesOf, withJumps, type Lights } from "@/components/flow/FlowCanvas";
-import { arrowAngle, buttonAt, buttonsAt, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, type History, type Jump, type Stop } from "@/components/flow/jumps";
+import { arrowAngle, buttonAt, buttonsAt, disjoint, historyOf, JUMP, jumped, jumpMotion, jumpsOf, jumpView, previewAt, wentBack, zoneOf, type History, type Jump, type Stop } from "@/components/flow/jumps";
 import { atServer } from "@/components/flow/physics";
 import { notesBy } from "@/components/flow/StaticDrawing";
 import { layOut } from "@/server/drawing";
@@ -108,12 +108,15 @@ describe("a lit part's jump buttons", () => {
       // The lit part's end of the line, on its edge.
       expect(j.at).toEqual(j.end === "start" ? points[0] : points.at(-1));
       expect(onEdge(j.at, plan), j.line).toBe(true);
-      // The button's middle on the line, JUMP.out from the edge, and so outside the part.
+      // The button's middle on the line, half a button and JUMP.pad from the edge, so a gap
+      // of JUMP.pad lies between the button and the part (#142).
       const c = buttonAt(j, 1);
-      expect(Math.hypot(c.x - j.at.x, c.y - j.at.y)).toBeCloseTo(JUMP.out);
+      expect(Math.hypot(c.x - j.at.x, c.y - j.at.y)).toBeCloseTo(JUMP.button / 2 + JUMP.pad);
       expect(inside(c, plan), j.line).toBe(false);
-      // Half as far in the drawing at twice the zoom, so it is as far out on the screen.
-      expect(Math.hypot(buttonAt(j, 2).x - j.at.x, buttonAt(j, 2).y - j.at.y)).toBeCloseTo(JUMP.out / 2);
+      // Half as far in the drawing at twice the zoom, so it is as far out on the screen, and a
+      // smaller button as far clear of the edge.
+      expect(Math.hypot(buttonAt(j, 2).x - j.at.x, buttonAt(j, 2).y - j.at.y)).toBeCloseTo((JUMP.button / 2 + JUMP.pad) / 2);
+      expect(Math.hypot(buttonAt(j, 1, 12).x - j.at.x, buttonAt(j, 1, 12).y - j.at.y)).toBeCloseTo(6 + JUMP.pad);
     }
   });
 
@@ -284,7 +287,7 @@ describe("a jump button hovered or focused", () => {
     const frame = { width: 800, height: 600 };
     const jump = (way: "in" | "out", dir: { x: number; y: number }) => ({ way, dir }) as Jump;
     const gap = JUMP.button / 2 + JUMP.gap;
-    // A lit part above the button, its bottom JUMP.out above the button's middle.
+    // A lit part above the button, its bottom just above the button.
     expect(previewAt({ x: 300, y: 200 }, size, frame, jump("out", { x: 0, y: 1 }), { x: 250, y: 120, width: 100, height: 68 })).toEqual({ x: 220, y: 200 + gap });
     // A line in from above: above the button, centred on the line, clear of the lit part below.
     expect(previewAt({ x: 300, y: 300 }, size, frame, jump("in", { x: 0, y: -1 }), { x: 250, y: 312, width: 100, height: 68 })).toEqual({ x: 220, y: 300 - gap - 80 });
@@ -321,27 +324,98 @@ describe("a jump button hovered or focused", () => {
   });
 });
 
-describe("jump buttons on one side of the lit part", () => {
-  // Two lines into a part's top, 14px apart, as the server spaces them.
-  const two = [
-    { line: "a", at: { x: 100, y: 50 }, dir: { x: 0, y: -1 } },
-    { line: "b", at: { x: 114, y: 50 }, dir: { x: 0, y: -1 } },
-  ];
-  it("keep their middles JUMP.apart apart on the screen, in their lines' order, at a zoom below 1", () => {
-    for (const zoom of [1, 0.5, 0.25]) {
-      const at = buttonsAt(two, zoom);
-      const a = at.get("a")!;
-      const b = at.get("b")!;
-      expect((b.x - a.x) * zoom).toBeCloseTo(JUMP.apart);
-      // Spread about where the lines meet the part, and still JUMP.out above it.
-      expect((a.x + b.x) / 2).toBeCloseTo(107);
-      expect(a.y).toBeCloseTo(50 - JUMP.out / zoom);
+describe("jump buttons on one side of the lit part (#142)", () => {
+  // Four lines into a part's top, 14px apart, as the server spaces them, and one into its bottom.
+  const top = [0, 1, 2, 3].map((k) => ({ line: `t${k}`, at: { x: 100 + 14 * k, y: 50 }, dir: { x: 0, y: -1 } }));
+  const bottom = { line: "b", at: { x: 104, y: 120 }, dir: { x: 0, y: 1 } };
+  const sizes = (jumps: typeof top, zoom: number) => Object.fromEntries([...buttonsAt(jumps, zoom)].map(([line, b]) => [line, b.size]));
+
+  it("are each on its line, JUMP.pad clear of the part, never moved along the side", () => {
+    for (const zoom of [2, 1, 0.5, 0.25]) for (const [line, b] of buttonsAt([...top, bottom], zoom)) expect(b).toEqual(buttonAt([...top, bottom].find((j) => j.line === line)!, zoom, b.size));
+  });
+
+  it("shrink where lines crowd, so every line keeps its button at any zoom", () => {
+    // 28px apart on the screen: full size.
+    expect(sizes(top, 2)).toEqual({ t0: JUMP.button, t1: JUMP.button, t2: JUMP.button, t3: JUMP.button });
+    // 14px apart, as the server spaces lines, at 100%: JUMP.space apart.
+    expect(sizes(top, 1)).toEqual({ t0: 12, t1: 12, t2: 12, t3: 12 });
+    // 7px apart at 50%, and down to JUMP.least, never gone.
+    expect(sizes(top, 0.5)).toEqual({ t0: 5, t1: 5, t2: 5, t3: 5 });
+    expect(sizes(top, 0.1)).toEqual({ t0: JUMP.least, t1: JUMP.least, t2: JUMP.least, t3: JUMP.least });
+  });
+
+  it("never touch each other on the screen while there is room for them", () => {
+    for (const zoom of [2, 1.5, 1, 0.8, 0.7, 0.5, 0.45]) {
+      const shown = [...buttonsAt(top, zoom).values()].sort((a, b) => a.x - b.x);
+      for (let k = 1; k < shown.length; k++) expect((shown[k].x - shown[k - 1].x) * zoom - shown[k].size).toBeGreaterThanOrEqual(JUMP.space - 1e-6);
     }
   });
-  it("stay on their lines when they don't crowd, and on other sides don't move each other", () => {
-    const apart = [...two.slice(0, 1), { line: "c", at: { x: 200, y: 50 }, dir: { x: 0, y: -1 } }, { line: "d", at: { x: 104, y: 120 }, dir: { x: 0, y: 1 } }];
-    const at = buttonsAt(apart, 1);
-    for (const j of apart) expect(at.get(j.line)).toEqual(buttonAt(j, 1));
+
+  it("only ever grow as the zoom rises", () => {
+    const uneven = [0, 20, 30, 33, 70].map((x, k) => ({ line: `u${k}`, at: { x, y: 50 }, dir: { x: 0, y: -1 } }));
+    let before: Record<string, number> = {};
+    for (let zoom = 0.1; zoom <= 10; zoom *= 1.1) {
+      const now = sizes(uneven, zoom);
+      expect(Object.keys(now)).toHaveLength(5);
+      for (const [line, size] of Object.entries(before)) expect(now[line]).toBeGreaterThanOrEqual(size);
+      before = now;
+    }
+  });
+
+  it("on other sides don't shrink or hide each other", () => {
+    expect(sizes([top[0], bottom], 0.1)).toEqual({ t0: JUMP.button, b: JUMP.button });
+  });
+});
+
+describe("the zone round a lit part and its buttons (#142)", () => {
+  const inside = (zone: { x: number; y: number }[], p: { x: number; y: number }) =>
+    zone.every((a, k) => {
+      const b = zone[(k + 1) % zone.length];
+      return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= -1e-9;
+    });
+  const part = { x: 0, y: 0, width: 200, height: 60 };
+
+  it("holds the part, every button and the way from the part to each, at any zoom", () => {
+    for (const zoom of [2, 1, 0.5]) {
+      const out = (JUMP.button / 2 + JUMP.pad) / zoom;
+      const buttons = [{ x: -40 / zoom, y: 60 + out }, { x: 100, y: -out }, { x: 220, y: 30 }];
+      const zone = zoneOf(part, buttons, zoom);
+      for (const b of buttons) {
+        for (let t = 0; t <= 1; t += 0.1) expect(inside(zone, { x: 100 + (b.x - 100) * t, y: 30 + (b.y - 30) * t })).toBe(true);
+        expect(inside(zone, { x: b.x + JUMP.button / 2 / zoom, y: b.y })).toBe(true);
+      }
+    }
+  });
+
+  it("is cut once wherever another part, box or note icon is, however they overlap", () => {
+    // A scope's box with a part in it, and a note icon hanging over that part and past the box.
+    const boxes = [
+      { x: 0, y: 0, width: 100, height: 100 },
+      { x: 20, y: 20, width: 40, height: 30 },
+      { x: 50, y: 40, width: 70, height: 20 },
+    ];
+    const cut = disjoint(boxes);
+    // An even-odd fill of a frame round them all and the cuts: a point is cut when it is in
+    // exactly one cut, which is so wherever it is in any box, and nowhere else.
+    const count = (p: { x: number; y: number }) => cut.filter((r) => p.x > r.x && p.x < r.x + r.width && p.y > r.y && p.y < r.y + r.height).length;
+    for (let x = -5; x < 130; x += 3.7)
+      for (let y = -5; y < 110; y += 3.7) {
+        const inBox = boxes.some((r) => x > r.x && x < r.x + r.width && y > r.y && y < r.y + r.height);
+        expect(count({ x, y }), `${x},${y}`).toBe(inBox ? 1 : 0);
+      }
+  });
+
+  it("reaches only JUMP.reach past the part where no button is", () => {
+    const zone = zoneOf(part, [], 1);
+    expect(inside(zone, { x: 100, y: 60 + JUMP.reach - 1 })).toBe(true);
+    expect(inside(zone, { x: 100, y: 60 + JUMP.reach + 1 })).toBe(false);
+  });
+
+  it("is drawn behind the lit part's buttons, unseen, and a click in it follows nothing", async () => {
+    const html = await drawn("plan");
+    expect(html).toMatch(/<svg class="flow-jump-zone nodrag"[^>]*aria-hidden="true"[^>]*><clipPath id="([^"]+)"><path clip-rule="evenodd" d="[^"]+"><\/path><\/clipPath><polygon points="[^"]+" clip-path="url\(#\1\)"><\/polygon><\/svg><button type="button" class="flow-jump /);
+    expect(css).toMatch(/\.flow-jump-zone polygon \{ fill: transparent; stroke: none; pointer-events: all;/);
+    expect(fs.readFileSync(path.join(__dirname, "../src/components/flow/FlowCanvas.tsx"), "utf8")).toContain('closest("button, a, .flow-jump-zone")');
   });
 });
 
