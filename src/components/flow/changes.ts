@@ -42,13 +42,28 @@ export function lineMatches(
     const now = dl.fields.find((f) => f.field === "label");
     if (!now) return true;
     const said = folded(now.to);
-    return said === "" ? !folded(l.label) || Boolean(l.broken) : folded(l.label).includes(said);
+    return said === "" ? !folded(l.label) || Boolean(l.broken) : saysOf(folded(l.label)).includes(said);
   }
   const breaks = (dl.breaks ?? []).map(folded).filter(Boolean);
   if (Boolean(l.broken) !== breaks.length > 0) return false;
   const said = [folded(dl.label), ...(dl.widens ?? []).map(folded)].filter(Boolean).join(" · ");
   const label = folded(l.label);
-  return label === [said, ...breaks].filter(Boolean).join(" · ") || (said !== "" && label.includes(said));
+  return label === [said, ...breaks].filter(Boolean).join(" · ") || (said !== "" && saysOf(label).includes(said));
+}
+
+// What each of the lines a drawn line joins says, read back from its label
+// as readGraph's `joined` builds it: "[a + b]" says "[a]" and "[b]", and
+// "x + y" says "x" and "y", before any rule broken, after " · ".
+function saysOf(label: string): string[] {
+  const all = [label];
+  const cut = label.split(" · ");
+  for (let n = 1; n <= cut.length; n++) {
+    const said = cut.slice(0, n).join(" · ");
+    all.push(said);
+    const condition = /^\[([^\[\]]*)\]$/.exec(said);
+    all.push(...(condition ? condition[1].split(" + ").map((t) => `[${t}]`) : said.split(" + ")));
+  }
+  return all;
 }
 
 // A drawn line's label as one text, its wrapped lines joined.

@@ -289,13 +289,15 @@ export async function loadComparison(owner: string, slug: string, range: string)
   if ("unreadable" in compared) return { ...head, unreadable: compared.unreadable };
   const { diff, files } = compared;
   const [olderGraph, newerGraph] = await Promise.all([engine.graph(files.from), engine.graph(files.to)]);
+  const older = graphOf(olderGraph);
+  const newer = graphOf(newerGraph);
   const drawn = shown.drawing;
   // Changes only is laid out only when the page draws the newer version.
   const only = drawn && !("undrawn" in drawn) ? changesOnlyGraph(newerGraph, diff) : null;
   const changes = only ? await drawingsOf(context.db, only) : null;
   return {
     ...head,
-    counts: countsOf(diff, { older: graphOf(olderGraph), newer: graphOf(newerGraph) }),
+    counts: countsOf(diff, { older, newer }),
     targets: {
       added: diff.parts.added[0]?.id,
       changed: diff.parts.changed[0]?.id,
@@ -308,9 +310,9 @@ export async function loadComparison(owner: string, slug: string, range: string)
     changes: {
       drawings: changes && !("undrawn" in changes) ? markAll(changes, diff, "changes") : changes,
       // Changes only starts on when the whole drawing has more than 20 parts.
-      on: graphOf(newerGraph).parts.length > 20,
+      on: newer.parts.length > 20,
     },
-    ...removedOf(diff, graphOf(olderGraph), graphOf(newerGraph)),
+    ...removedOf(diff, older, newer),
     file: diffRows(diff.file, files.from.split("\n").length - (files.from.endsWith("\n") ? 1 : 0)),
     converted: compared.converted,
   };

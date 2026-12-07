@@ -435,6 +435,18 @@ describe("the drawing's marks (#141)", () => {
     expect(countsOf(diff, { older, newer })).toMatchObject({ linesAdded: 1, linesChanged: 0, linesRemoved: 0 });
   });
 
+  it("marks and counts a condition added to a line drawn as one with another, \"[yes + urgent]\"", async () => {
+    const urgent = `${second}  - { from: editor, to: send, kind: data, label: "[urgent]" }\n`;
+    const diff = await engine.diff(second, urgent);
+    expect(diff.lines.added).toHaveLength(1);
+    const [older, newer] = await Promise.all([second, urgent].map(async (f) => graphOf(await engine.graph(f))));
+    const between = newer.lines.filter((l) => l.from === "editor" && l.to === "send");
+    expect(between.map((l) => l.label)).toEqual(["[yes + urgent]"]);
+    const drawn = markDrawing(await layOutGraph(newer), diff, "full");
+    expect(drawn.lines.find((l) => l.from === "editor" && l.to === "send")?.change).toBe("added");
+    expect(countsOf(diff, { older, newer })).toMatchObject({ linesAdded: 1 });
+  });
+
   it("keeps a new red line red and marks it new", async () => {
     const diff = await engine.diff(second, red);
     const drawn = markDrawing(await layOutGraph(graphOf(await engine.graph(red))), diff, "full");
