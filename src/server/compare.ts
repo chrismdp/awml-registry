@@ -6,7 +6,8 @@
 // but the Changes only drawing's layout, stored as every layout is.
 import type { Db } from "@/db/client";
 import { engine, type Diff } from "@/engine";
-import type { EngineGraph } from "@/components/flow/graph";
+import type { EngineGraph, Graph } from "@/components/flow/graph";
+import { lineMatches } from "@/components/flow/changes";
 import { asRead } from "./as-read";
 import { awmlOf, CURRENT_AWML } from "./awml-file";
 import { readComparison, type VersionRead } from "./registry";
@@ -97,15 +98,19 @@ async function fileOf(v: VersionRead) {
 // count of one kind of thing so its chip can name it: the parts added, changed
 // and removed; the lines the drawing draws added, changed and removed; the
 // scopes and notes removed, as Removed lists them; and the errors new and fixed.
-export function countsOf(diff: Diff) {
+// Given the two versions' graphs as drawn, the lines counted are the lines
+// the drawing draws, which may join several of the engine's into one.
+export function countsOf(diff: Diff, graphs?: { older: Graph; newer: Graph }) {
   const drawn = (l: { kind: string }) => l.kind !== "tie" && l.kind !== "hidden";
+  const count = (lines: Diff["lines"]["added"] | Diff["lines"]["changed"], g?: Graph) =>
+    g ? g.lines.filter((l) => lines.some((dl) => drawn(dl) && lineMatches(l, dl))).length : lines.filter(drawn).length;
   return {
     added: diff.parts.added.length,
     changed: diff.parts.changed.length,
     removed: diff.parts.removed.length,
-    linesAdded: diff.lines.added.filter(drawn).length,
-    linesChanged: diff.lines.changed.filter(drawn).length,
-    linesRemoved: diff.lines.removed.filter(drawn).length,
+    linesAdded: count(diff.lines.added, graphs?.newer),
+    linesChanged: count(diff.lines.changed, graphs?.newer),
+    linesRemoved: count(diff.lines.removed, graphs?.older),
     scopesRemoved: diff.scopes.removed.length,
     notesRemoved: diff.notes.removed.length,
     newErrors: diff.errors.new.length,

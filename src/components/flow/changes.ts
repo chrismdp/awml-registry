@@ -9,7 +9,7 @@
 // means something in a drawing. A mark is added to a layout once it is read,
 // never stored with it, since one layout serves every page that draws its
 // graph.
-import type { Diff, DiffLine } from "@/engine";
+import type { Diff, DiffField, DiffLine } from "@/engine";
 import type { Drawing, DrawnLine, DrawnPart } from "./drawing";
 
 export const TAG = { added: "+ New", changed: "~ Changed" } as const;
@@ -22,26 +22,68 @@ export const RING = 5;
 
 // Only a line the drawing draws is marked: a tie and a hidden line are not drawn.
 const drawn = (l: Pick<DiffLine, "kind">) => l.kind !== "tie" && l.kind !== "hidden";
-const ends = (l: { from: string; to: string }) => `${l.from}\n${l.to}`;
+const folded = (text: unknown) => String(text ?? "").replace(/\s+/g, " ").trim();
+
+// Whether a line the drawing draws is, or takes in, the engine's line `dl`.
+// readGraph draws lines between the same two parts apart when one says
+// something and the other doesn't, or one breaks a rule and the other
+// doesn't, and joins the rest, their labels joined (see graph.ts). So a
+// drawn line is the engine's line when its ends match, it breaks a rule just
+// when that line does, and its label is what that line alone would say, or,
+// for lines joined, takes in what that line says. A line changed comes with
+// only the fields that changed, so it is matched by its new label when that
+// changed, and otherwise by its ends.
+export function lineMatches(
+  l: { from: string; to: string; label?: string; broken?: boolean },
+  dl: DiffLine | (Pick<DiffLine, "from" | "to" | "kind"> & { fields: DiffField[] }),
+): boolean {
+  if (l.from !== dl.from || l.to !== dl.to) return false;
+  if ("fields" in dl) {
+    const now = dl.fields.find((f) => f.field === "label");
+    if (!now) return true;
+    const said = folded(now.to);
+    return said === "" ? !folded(l.label) || Boolean(l.broken) : folded(l.label).includes(said);
+  }
+  const breaks = (dl.breaks ?? []).map(folded).filter(Boolean);
+  if (Boolean(l.broken) !== breaks.length > 0) return false;
+  const said = [folded(dl.label), ...(dl.widens ?? []).map(folded)].filter(Boolean).join(" · ");
+  const label = folded(l.label);
+  return label === [said, ...breaks].filter(Boolean).join(" · ") || (said !== "" && label.includes(said));
+}
+
+// A drawn line's label as one text, its wrapped lines joined.
+const labelOf = (l: DrawnLine) => (l.label ? l.label.lines.join(" ") : undefined);
+
+// Each changed part's fields with their words worked out once for a diff,
+// however many layouts of it are marked, not each time a part is drawn.
+const was = new WeakMap<Diff, Map<string, NonNullable<DrawnPart["was"]>>>();
+function wasOf(diff: Diff) {
+  let m = was.get(diff);
+  if (!m) {
+    m = new Map(diff.parts.changed.map((p) => [p.id, p.fields.map((f) => ({ ...f, runs: wordsOf(valueText(f.from), valueText(f.to)) }))]));
+    was.set(diff, m);
+  }
+  return m;
+}
 
 // A drawing of the newer version marked with what changed since the older, as
 // `diff` gives it: the whole drawing, `full`, or `changes`, Changes only.
 export function markDrawing(d: Drawing, diff: Diff, mode: "full" | "changes"): Drawing {
   const added = new Set(diff.parts.added.map((p) => p.id));
-  // Each changed field's words worked out once here, not each time its part is drawn.
-  const changed = new Map(diff.parts.changed.map((p) => [p.id, p.fields.map((f) => ({ ...f, runs: wordsOf(valueText(f.from), valueText(f.to)) }))]));
-  const linesAdded = new Set(diff.lines.added.filter(drawn).map(ends));
-  const linesChanged = new Set(diff.lines.changed.filter(drawn).map(ends));
-  const newErrors = new Set(diff.errors.new.map(ends));
+  const changed = wasOf(diff);
+  const linesAdded = diff.lines.added.filter(drawn);
+  const linesChanged = diff.lines.changed.filter(drawn);
+  const newErrors = diff.errors.new;
   const fade = mode === "full" ? "back" : "half";
   const parts = d.parts.map((p): DrawnPart =>
     added.has(p.id) ? { ...p, change: "added" } : changed.has(p.id) ? { ...p, change: "changed", was: changed.get(p.id) } : { ...p, fade },
   );
   const lines = d.lines.map((l): DrawnLine => {
-    const key = ends(l);
+    const read = { from: l.from, to: l.to, label: labelOf(l), broken: l.broken };
+    const is = (dl: Parameters<typeof lineMatches>[1]) => lineMatches(read, dl);
     const marks = {
-      ...(linesAdded.has(key) ? { change: "added" as const } : linesChanged.has(key) ? { change: "changed" as const } : {}),
-      ...(newErrors.has(key) ? { newError: true as const } : {}),
+      ...(linesAdded.some(is) ? { change: "added" as const } : linesChanged.some(is) ? { change: "changed" as const } : {}),
+      ...(newErrors.some(is) ? { newError: true as const } : {}),
     };
     return Object.keys(marks).length ? { ...l, ...marks } : { ...l, fade };
   });

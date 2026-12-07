@@ -295,7 +295,7 @@ export async function loadComparison(owner: string, slug: string, range: string)
   const changes = only ? await drawingsOf(context.db, only) : null;
   return {
     ...head,
-    counts: countsOf(diff),
+    counts: countsOf(diff, { older: graphOf(olderGraph), newer: graphOf(newerGraph) }),
     targets: {
       added: diff.parts.added[0]?.id,
       changed: diff.parts.changed[0]?.id,

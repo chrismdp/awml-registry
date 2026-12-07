@@ -14,6 +14,8 @@ import { errors as jose, type JSONWebKeySet } from "jose";
 import * as z from "zod";
 import { mayUse, naturalList } from "@/components/words";
 import { getDb, type Db } from "@/db/client";
+import { engine } from "@/engine";
+import { graphOf } from "@/components/flow/graph";
 import { getAuth } from "./auth";
 import { mcpUrl, ownUrl } from "./http";
 import { fitWorkflow, type Fit, type PartsFit } from "./fit";
@@ -326,7 +328,8 @@ function server(person: Person) {
       if ("unreadable" in compared) return refused([compared.unreadable]);
       const v = compared.to;
       const url = ownUrl(comparePath(v.owner, v.slug, compared.from.number, v.number));
-      const c = countsOf(compared.diff);
+      const [older, newer] = await Promise.all([engine.graph(compared.files.from), engine.graph(compared.files.to)]);
+      const c = countsOf(compared.diff, { older: graphOf(older), newer: graphOf(newer) });
       const said = [
         `${c.added} ${c.added === 1 ? "part" : "parts"} added, ${c.changed} changed, ${c.removed} removed`,
         `${c.linesAdded} ${c.linesAdded === 1 ? "line" : "lines"} added, ${c.linesChanged} changed, ${c.linesRemoved} removed`,

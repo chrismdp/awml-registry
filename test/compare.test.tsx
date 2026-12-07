@@ -327,7 +327,7 @@ describe("the compare page (#141)", () => {
     expect(text(html)).toContain("Version 1 is stored in AWML 0.8, so the files compared are both converted to AWML 0.11.");
   });
 
-  it("draws a newer version stored before 0.4 with only a platform file, which has no security view, rather than a 404", async () => {
+  it("says why it can't compare a newer version stored before 0.4 with only a platform file, which has no security view, rather than a 404", async () => {
     const ana = await person("ana");
     const platform = example("legacy/dinners-platform.yaml");
     const summary = JSON.parse(example("legacy/dinners-platform.summary.json"));
@@ -335,7 +335,7 @@ describe("the compare page (#141)", () => {
     await storeVersion(ana.username, "news", ana, { platform: platform.replace(/title: .*/, "title: Dinners, again") }, { summary });
     const { status, html } = await page(ana.username, "1...2");
     expect(status).toBe(200);
-    expect(html).toContain("cannot-draw");
+    expect(text(html)).toContain("Version 1 can't be read as AWML 0.11");
   });
 
   it("is a 404 for a base after the head, the same version twice, a version that doesn't exist and a missing workflow", async () => {
@@ -420,6 +420,19 @@ describe("the drawing's marks (#141)", () => {
     expect(line("draft", "dates").change).toBe("added");
     expect(line("draft", "dates").fade).toBeUndefined();
     expect(line("month", "draft").fade).toBe("back");
+  });
+
+  it("marks only the drawn line that is new where another is drawn apart between the same two parts, and counts drawn lines", async () => {
+    const labelled = `${second}  - { from: notes, to: dates, kind: data, label: "the dates" }\n`;
+    const both = `${labelled}  - { from: notes, to: dates, kind: data }\n`;
+    const diff = await engine.diff(labelled, both);
+    const [older, newer] = await Promise.all([labelled, both].map(async (f) => graphOf(await engine.graph(f))));
+    const drawn = markDrawing(await layOutGraph(newer), diff, "full");
+    const between = drawn.lines.filter((l) => l.from === "notes" && l.to === "dates");
+    expect(between).toHaveLength(2);
+    expect(between.find((l) => l.label)?.change).toBeUndefined();
+    expect(between.find((l) => !l.label)?.change).toBe("added");
+    expect(countsOf(diff, { older, newer })).toMatchObject({ linesAdded: 1, linesChanged: 0, linesRemoved: 0 });
   });
 
   it("keeps a new red line red and marks it new", async () => {
