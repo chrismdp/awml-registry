@@ -28,7 +28,8 @@ const ends = (l: { from: string; to: string }) => `${l.from}\n${l.to}`;
 // `diff` gives it: the whole drawing, `full`, or `changes`, Changes only.
 export function markDrawing(d: Drawing, diff: Diff, mode: "full" | "changes"): Drawing {
   const added = new Set(diff.parts.added.map((p) => p.id));
-  const changed = new Map(diff.parts.changed.map((p) => [p.id, p.fields]));
+  // Each changed field's words worked out once here, not each time its part is drawn.
+  const changed = new Map(diff.parts.changed.map((p) => [p.id, p.fields.map((f) => ({ ...f, runs: wordsOf(valueText(f.from), valueText(f.to)) }))]));
   const linesAdded = new Set(diff.lines.added.filter(drawn).map(ends));
   const linesChanged = new Set(diff.lines.changed.filter(drawn).map(ends));
   const newErrors = new Set(diff.errors.new.map(ends));

@@ -88,16 +88,15 @@ function fileOf(v: VersionRead) {
 }
 
 // How much changed, as the page's summary and the tool's text count it: the
-// parts, scopes and notes added, changed and removed, the lines changed
-// among them; the lines the drawing draws added and removed; and the errors
-// new and fixed.
+// parts added and changed, as the drawing marks them, and the lines changed
+// among them; the parts, scopes and notes removed, as Removed lists them; the
+// lines the drawing draws added and removed; and the errors new and fixed.
 export function countsOf(diff: Diff) {
   const drawn = (l: { kind: string }) => l.kind !== "tie" && l.kind !== "hidden";
-  const all = [diff.parts, diff.scopes, diff.notes];
   return {
-    added: all.reduce((n, k) => n + k.added.length, 0),
-    changed: all.reduce((n, k) => n + k.changed.length, 0) + diff.lines.changed.filter(drawn).length,
-    removed: all.reduce((n, k) => n + k.removed.length, 0),
+    added: diff.parts.added.length,
+    changed: diff.parts.changed.length + diff.lines.changed.filter(drawn).length,
+    removed: [diff.parts, diff.scopes, diff.notes].reduce((n, k) => n + k.removed.length, 0),
     linesAdded: diff.lines.added.filter(drawn).length,
     linesRemoved: diff.lines.removed.filter(drawn).length,
     newErrors: diff.errors.new.length,
@@ -112,7 +111,7 @@ export const comparisonAnswer = (c: Comparison, url: string) => ({ ...c.diff, fr
 // The newer version's graph, as the engine gives it, cut to what Changes only
 // draws (#141): the parts added or changed, the parts they join to, the lines
 // between them, the scopes round them and the notes tied to them. Null when
-// nothing in the drawing was added or changed. As JSON, so its layout is
+// no part or line in the drawing was added or changed. As JSON, so its layout is
 // stored and kept by its graph, as every drawing's is.
 export function changesOnlyGraph(json: string, diff: Diff): string | null {
   const g = JSON.parse(json) as EngineGraph;

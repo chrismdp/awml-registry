@@ -30,8 +30,9 @@ export type DrawnPart = Rect & {
   // drawing is `opened` or not.
   description?: { lines: string[]; closed: Size; opened: Size };
 } & Marked & {
-  // A changed part's fields, each as it was and is (#141).
-  was?: { field: string; from?: unknown; to?: unknown }[];
+  // A changed part's fields, each as it was and is, and the new value in runs
+  // of words added or shared, for its note card (#141).
+  was?: { field: string; from?: unknown; to?: unknown; runs: { text: string; added: boolean }[] }[];
 };
 
 // How a comparison of two versions marks what it draws of the newer (#141),

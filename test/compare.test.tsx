@@ -11,7 +11,7 @@ import WorkflowPage from "@/app/[owner]/[slug]/page";
 import { getDb } from "@/db/client";
 import { drawing } from "@/db/schema";
 import { engine } from "@/engine";
-import { changesOnlyGraph, rangeOf } from "@/server/compare";
+import { changesOnlyGraph, countsOf, rangeOf } from "@/server/compare";
 import { graphOf } from "@/components/flow/graph";
 import { layOutGraph } from "@/server/drawing";
 import { markDrawing, wordsOf } from "@/components/flow/changes";
@@ -238,6 +238,16 @@ describe("the compare page (#141)", () => {
     expect(chips).toMatch(/<a class="compare-chip error" href="#send">/);
   });
 
+  it("counts only parts as added or changed, as the drawing marks only parts, so a scope renamed has no chip", async () => {
+    const renamed = second.replace('label: "club: the committee"', 'label: "club: the new committee"');
+    const diff = await engine.diff(second, renamed);
+    expect(diff.scopes.changed).toHaveLength(1);
+    expect(countsOf(diff)).toMatchObject({ added: 0, changed: 0 });
+    const ana = await newsletter(renamed);
+    const { html } = await page(ana.username, "2...3");
+    expect(text(section(html, "compare-summary"))).toBe("No new errors");
+  });
+
   it("says an error that went away was fixed", async () => {
     const ana = await newsletter(red, second);
     const { html } = await page(ana.username, "3...4");
@@ -344,7 +354,19 @@ describe("the drawing's marks (#141)", () => {
     const part = (id: string) => drawn.parts.find((p) => p.id === id)!;
     expect(part("dates").change).toBe("added");
     expect(part("draft").change).toBe("changed");
-    expect(part("draft").was).toEqual([{ field: "label", from: "Draft the newsletter", to: "Draft the month's newsletter" }]);
+    // The words added to each field are worked out once here, not each time the part is drawn.
+    expect(part("draft").was).toEqual([
+      {
+        field: "label",
+        from: "Draft the newsletter",
+        to: "Draft the month's newsletter",
+        runs: [
+          { text: "Draft the ", added: false },
+          { text: "month's ", added: true },
+          { text: "newsletter", added: false },
+        ],
+      },
+    ]);
     expect(part("notes").change).toBeUndefined();
     expect(part("notes").fade).toBe("back");
     expect(part("dates").fade).toBeUndefined();
@@ -410,7 +432,7 @@ describe("the drawing's marks (#141)", () => {
     for (const f of [file(24), file(23)]) await push(ana.username, "news", { token: ana.token }, f);
     const { html } = await page(ana.username, "1...2");
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Changes only<\/button>/);
-    expect(html).toContain("Nothing in the drawing was added or changed.");
+    expect(html).toContain("No part or line in the drawing was added or changed.");
     expect(html).toMatch(/<svg[^>]*class="flow-static"[^>]*visibility:hidden[^>]*aria-hidden="true"/);
   });
 });

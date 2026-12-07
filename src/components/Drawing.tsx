@@ -310,8 +310,9 @@ export function Drawing({
   );
 }
 
-// What Changes only says when nothing in the drawing was added or changed (#141).
-const NOTHING_CHANGED = "Nothing in the drawing was added or changed.";
+// What Changes only says when no part or line in the drawing was added or
+// changed (#141), as a scope or a note changed alone isn't marked.
+const NOTHING_CHANGED = "No part or line in the drawing was added or changed.";
 
 // The box round what a comparison marks as changed in a drawing (#141): its
 // added and changed parts, and its marked lines, with room round them, or

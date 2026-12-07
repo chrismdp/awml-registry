@@ -44,7 +44,7 @@ import { arrowAngle, buttonsAt, disjoint, JUMP, jumpMotion, jumpsOf, jumpView, p
 import { startPhysics, type Body, type Physics } from "./physics";
 import { clickOf, DRAG, Gesture, hrefOf, Press, tapOf } from "../links";
 import { notesBy, wholeNotes } from "./StaticDrawing";
-import { fieldName, valueText, wasText, wordsOf } from "./changes";
+import { fieldName, valueText, wasText } from "./changes";
 
 // React Flow drawing what the server laid out, so a dragged part takes its
 // lines with it (issue #62). It starts exactly where the server's SVG was
@@ -994,7 +994,7 @@ function ChangeCard({ was }: { was: NonNullable<DrawnPart["was"]> }) {
           <span className="flow-change-name">{fieldName(f.field)}</span>
           <del>{valueText(f.from)}</del>
           <span className="flow-change-now">
-            {wordsOf(valueText(f.from), valueText(f.to)).map((run, i) => (run.added ? <ins key={i}>{run.text}</ins> : <span key={i}>{run.text}</span>))}
+            {f.runs.map((run, i) => (run.added ? <ins key={i}>{run.text}</ins> : <span key={i}>{run.text}</span>))}
           </span>
         </div>
       ))}
