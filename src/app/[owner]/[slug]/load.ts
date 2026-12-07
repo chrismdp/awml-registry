@@ -74,13 +74,16 @@ export async function loadVersion(
 }
 
 // A version as `viewer` may see its page, once it has been read for them: a
-// workflow's embed (#75) gives it nobody, as someone signed out.
+// workflow's embed (#75) gives it nobody, as someone signed out. A
+// comparison (#141) shows none of the page's panels, so asks for them
+// `panels` false, and none of its forks, systems or forking is read.
 export async function versionProps(
   { db, viewer }: { db: Db; viewer: Viewer },
   v: NonNullable<Awaited<ReturnType<typeof readVersion>>>,
   n: string,
   asked?: PageView,
   implementation?: string,
+  panels = true,
 ): Promise<VersionViewProps> {
   const address = workflowPath(v.owner, v.slug, n === "latest" ? "latest" : v.number);
   const workflow = v.files.workflow;
@@ -151,10 +154,10 @@ export async function versionProps(
   const workflowRead = workflow ? readFile("workflow") : undefined;
   const [refs, forks, referredBy, systems, organisations] = await Promise.all([
     workflowRead ? refsAsSeen(db, viewer, v.owner, v.slug, workflowRead) : { shown: [], given: [] },
-    forksOf(db, viewer, v.owner, v.slug),
+    panels ? forksOf(db, viewer, v.owner, v.slug) : null,
     referrersOf(db, viewer, v.owner, v.slug),
-    systemsWith(db, viewer, v.owner, v.slug),
-    v.visibility === "public" && viewer ? organisationsOf(db, viewer.id) : [],
+    panels ? systemsWith(db, viewer, v.owner, v.slug) : null,
+    panels && v.visibility === "public" && viewer ? organisationsOf(db, viewer.id) : [],
   ]);
   const shownChecks: CheckedFile[] = refs.given.length
     ? await Promise.all(
@@ -268,7 +271,7 @@ export async function loadComparison(owner: string, slug: string, range: string)
   if (!compared) await followOldName(context.db, owner, `/${encodeURIComponent(slug)}/compare/${encodeURIComponent(range)}`);
   if (!compared || "refused" in compared) notFound();
   const { from, to } = compared;
-  const shown = await versionProps(context, to, String(to.number), "security");
+  const shown = await versionProps(context, to, String(to.number), "security", undefined, false);
   const head = {
     owner: to.owner,
     slug: to.slug,

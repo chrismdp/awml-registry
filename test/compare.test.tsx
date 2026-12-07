@@ -400,6 +400,19 @@ describe("the drawing's marks (#141)", () => {
     expect(pressed((await page(ana.username, "1...2")).html)).toBe("false");
     expect(pressed((await page(ana.username, "2...3")).html)).toBe("true");
   });
+
+  it("still sends the whole drawing, hidden, when it starts on with nothing to draw, so the drawing can start when it is turned off", async () => {
+    const ana = await person("ana");
+    const steps = (n: number) => [...Array(n).keys()].map((i) => `  - { id: s${i}, kind: code, label: "Step ${i}" }`).join("\n");
+    const chain = (n: number) => [...Array(n - 1).keys()].map((i) => `  - { from: s${i}, to: s${i + 1}, kind: start }`).join("\n");
+    const file = (n: number) => `awml: "0.11"\ntitle: A long chain\nparts:\n  - { id: go, kind: trigger, label: "Go" }\n${steps(n)}\nlines:\n  - { from: go, to: s0, kind: start }\n${chain(n)}\n`;
+    // 25 parts, then the last step removed.
+    for (const f of [file(24), file(23)]) await push(ana.username, "news", { token: ana.token }, f);
+    const { html } = await page(ana.username, "1...2");
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*>Changes only<\/button>/);
+    expect(html).toContain("Nothing in the drawing was added or changed.");
+    expect(html).toMatch(/<svg[^>]*class="flow-static"[^>]*visibility:hidden[^>]*aria-hidden="true"/);
+  });
 });
 
 describe("a changed part's note card (#141)", () => {
@@ -491,6 +504,22 @@ describe("the site header on a phone (#141)", () => {
     expect(css).toMatch(/@media \(max-width: 600px\) \{\s*\.compare \.compare-open \{ display: none; \}/);
     expect(css).toContain(".compare-stage > .flow-frame { height: 640px; }");
     expect(css).toContain(".compare-stage > .flow-frame { height: 520px; }");
+  });
+
+  it("names no comparison on an address whose versions are the wrong way round or the same", () => {
+    for (const p of ["/acme/dinners/compare/7...6", "/acme/dinners/compare/7...7"]) {
+      at.path = p;
+      expect(comparisonIn(p), p).toBeNull();
+      expect(text(renderToStaticMarkup(<SiteMenu links={[{ href: "/gallery", label: "Gallery" }]} account={{ href: "/login", label: "Sign in" }} />))).toBe("Gallery Sign in");
+    }
+  });
+
+  it("shows This comparison only on a page that found the comparison, not on a 404 at a compare address", () => {
+    at.path = "/acme/dinners/compare/6...7";
+    expect(renderToStaticMarkup(<SiteMenu links={[]} account={{ href: "/login", label: "Sign in" }} />)).toContain('<section class="site-menu-comparison">');
+    const css = fs.readFileSync(path.join(__dirname, "../src/app/site.css"), "utf8");
+    expect(css).toContain(".site-menu-list .site-menu-comparison { display: none; }");
+    expect(css).toContain(".wrap:has(.compare) .site-menu-list .site-menu-comparison { display: flex; }");
   });
 
   it("lists only the site's links elsewhere", () => {

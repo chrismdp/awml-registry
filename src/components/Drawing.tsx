@@ -236,7 +236,9 @@ export function Drawing({
         <Arrowheads id={id} />
       </svg>
       {blank !== undefined && <p className="cannot-draw flow-blank">{blank}</p>}
-      {blank === undefined && <StaticDrawing drawing={drawing} id={id} links={links} hrefs={hrefs} hidden={live} defs={false} newTab={newTab} view={focus} />}
+      {/* With Changes only on and nothing to draw, the whole drawing is still
+          sent, hidden, so React Flow can start from where it shows. */}
+      <StaticDrawing drawing={drawing} id={id} links={links} hrefs={hrefs} hidden={live || blank !== undefined} defs={false} newTab={newTab} view={focus} />
       {start && blank === undefined && (
         <div className="flow-canvas" style={live ? undefined : { visibility: "hidden" }}>
           <FlowCanvas

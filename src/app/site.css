@@ -88,7 +88,9 @@ pre, code { font-family: var(--mono); }
 .site-menu > summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .site-menu-list { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; width: min(280px, calc(100vw - 32px)); padding: 8px; border-radius: 16px; background: var(--paper); box-shadow: 0 0 0 1px rgba(22, 23, 27, 0.12), 0 8px 32px rgba(22, 23, 27, 0.16); display: flex; flex-direction: column; gap: 6px; }
 .site-menu-list section { display: flex; flex-direction: column; }
-.site-menu-list section + section { padding-top: 6px; border-top: 1px solid var(--rule); }
+.site-menu-list .site-menu-comparison { display: none; }
+.wrap:has(.compare) .site-menu-list .site-menu-comparison { display: flex; }
+.wrap:has(.compare) .site-menu-list section + section { padding-top: 6px; border-top: 1px solid var(--rule); }
 .site-menu-list h2 { margin: 6px 12px 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); }
 .site-menu-list a { min-height: 44px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; font-size: 16px; font-weight: 600; color: var(--ink); text-decoration: none; }
 .site-menu-list a:hover, .site-menu-list a:focus-visible { background: var(--wash); outline: none; }
