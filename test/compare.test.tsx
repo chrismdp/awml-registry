@@ -248,6 +248,29 @@ describe("the compare page (#141)", () => {
     expect(text(section(html, "compare-summary"))).toBe("No new errors");
   });
 
+  it("names a line whose label alone changed as a line, jumping to it, and no part as changed", async () => {
+    const relabelled = second.replace("label: the draft }", "label: the month's draft }");
+    const diff = await engine.diff(second, relabelled);
+    expect(countsOf(diff)).toMatchObject({ changed: 0, linesChanged: 1 });
+    const ana = await newsletter(relabelled);
+    const chips = section((await page(ana.username, "2...3")).html, "compare-summary");
+    expect(text(chips)).toBe("~ 1 line changed ~1 line No new errors");
+    expect(chips).toContain('href="#ask"');
+  });
+
+  it("names a note removed as a note, not a part", async () => {
+    const noted = second
+      .replace("lines:\n", `  - { id: why, kind: comment, label: "The editor reads every issue", in: club }\nlines:\n`)
+      .concat("  - { from: editor, to: why, kind: tie }\n");
+    const diff = await engine.diff(noted, second);
+    expect(countsOf(diff)).toMatchObject({ removed: 0, notesRemoved: 1 });
+    const ana = await newsletter(noted, second);
+    const chips = section((await page(ana.username, "3...4")).html, "compare-summary");
+    expect(text(chips)).toBe("− 1 note removed −1 note No new errors");
+    const said = await call("compare", { owner: ana.username, slug: "news", from: 3, to: 4 }, ana.token);
+    expect(JSON.stringify(said)).toContain("0 parts added, 0 changed, 0 removed; 0 lines added, 0 changed, 0 removed; 1 note removed;");
+  });
+
   it("says an error that went away was fixed", async () => {
     const ana = await newsletter(red, second);
     const { html } = await page(ana.username, "3...4");

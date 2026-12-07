@@ -329,7 +329,9 @@ function server(person: Person) {
       const c = countsOf(compared.diff);
       const said = [
         `${c.added} ${c.added === 1 ? "part" : "parts"} added, ${c.changed} changed, ${c.removed} removed`,
-        `${c.linesAdded} ${c.linesAdded === 1 ? "line" : "lines"} added, ${c.linesRemoved} removed`,
+        `${c.linesAdded} ${c.linesAdded === 1 ? "line" : "lines"} added, ${c.linesChanged} changed, ${c.linesRemoved} removed`,
+        ...(c.scopesRemoved ? [`${c.scopesRemoved} ${c.scopesRemoved === 1 ? "scope" : "scopes"} removed`] : []),
+        ...(c.notesRemoved ? [`${c.notesRemoved} ${c.notesRemoved === 1 ? "note" : "notes"} removed`] : []),
         `${c.newErrors} new ${c.newErrors === 1 ? "error" : "errors"}, ${c.fixed} fixed`,
       ];
       return answer(

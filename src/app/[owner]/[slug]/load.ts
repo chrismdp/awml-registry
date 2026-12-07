@@ -297,10 +297,10 @@ export async function loadComparison(owner: string, slug: string, range: string)
     ...head,
     counts: countsOf(diff),
     targets: {
-      added: [...diff.parts.added, ...diff.scopes.added][0]?.id,
-      // The first of what the chip counts: a part changed, else a drawn line.
-      changed: diff.parts.changed[0]?.id ?? diff.lines.changed.find((l) => l.kind !== "tie" && l.kind !== "hidden")?.to,
+      added: diff.parts.added[0]?.id,
+      changed: diff.parts.changed[0]?.id,
       linesAdded: diff.lines.added.find((l) => l.kind !== "tie" && l.kind !== "hidden")?.to,
+      linesChanged: diff.lines.changed.find((l) => l.kind !== "tie" && l.kind !== "hidden")?.to,
       newErrors: diff.errors.new[0]?.to,
     },
     drawing: drawn && !("undrawn" in drawn) ? markAll(drawn, diff, "full") : drawn,

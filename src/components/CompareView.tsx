@@ -30,7 +30,7 @@ export type CompareViewProps = {
   unreadable?: string;
   counts?: ReturnType<typeof countsOf>;
   // The part or scope each chip of the summary moves the drawing to.
-  targets?: { added?: string; changed?: string; linesAdded?: string; newErrors?: string };
+  targets?: { added?: string; changed?: string; linesAdded?: string; linesChanged?: string; newErrors?: string };
   // The newer version drawn, marked with what changed, and Changes only.
   drawing?: Drawings | Undrawn | null;
   links?: PartLink[];
@@ -186,8 +186,14 @@ function Summary({ counts: c, targets }: { counts: NonNullable<CompareViewProps[
   ]);
   const lines = group("line", [
     { key: "added", n: c.linesAdded, sign: "+", words: "added", href: targets.linesAdded && `#${targets.linesAdded}` },
+    { key: "changed", n: c.linesChanged, sign: "~", words: "changed", href: targets.linesChanged && `#${targets.linesChanged}` },
     { key: "removed", n: c.linesRemoved, sign: "−", words: "removed", href: "#removed" },
   ]);
+  // Scopes and notes are only ever counted as removed, each in a chip of its own.
+  const others = [
+    ...group("scope", [{ key: "removed", n: c.scopesRemoved, sign: "−", words: "removed", href: "#removed" }]),
+    ...group("note", [{ key: "removed", n: c.notesRemoved, sign: "−", words: "removed", href: "#removed" }]),
+  ];
   const chip = (x: (typeof parts)[number], kind: string) => {
     const words = (
       <>
@@ -214,6 +220,12 @@ function Summary({ counts: c, targets }: { counts: NonNullable<CompareViewProps[
         </span>
       )}
       {lines.map((x) => chip(x, "line"))}
+      {others.length > 0 && parts.length + lines.length > 0 && (
+        <span className="compare-sep" aria-hidden="true">
+          ·
+        </span>
+      )}
+      {others.map((x, i) => chip(x, `other-${i}`))}
       {c.newErrors > 0 ? (
         targets.newErrors ? (
           <a className="compare-chip error" href={`#${targets.newErrors}`}>

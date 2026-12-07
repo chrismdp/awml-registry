@@ -87,18 +87,21 @@ function fileOf(v: VersionRead) {
   return asRead(files, files.workflow !== undefined ? "workflow" : files.platform !== undefined ? "platform" : "security");
 }
 
-// How much changed, as the page's summary and the tool's text count it: the
-// parts added and changed, as the drawing marks them, and the lines changed
-// among them; the parts, scopes and notes removed, as Removed lists them; the
-// lines the drawing draws added and removed; and the errors new and fixed.
+// How much changed, as the page's summary and the tool's text count it, each
+// count of one kind of thing so its chip can name it: the parts added, changed
+// and removed; the lines the drawing draws added, changed and removed; the
+// scopes and notes removed, as Removed lists them; and the errors new and fixed.
 export function countsOf(diff: Diff) {
   const drawn = (l: { kind: string }) => l.kind !== "tie" && l.kind !== "hidden";
   return {
     added: diff.parts.added.length,
-    changed: diff.parts.changed.length + diff.lines.changed.filter(drawn).length,
-    removed: [diff.parts, diff.scopes, diff.notes].reduce((n, k) => n + k.removed.length, 0),
+    changed: diff.parts.changed.length,
+    removed: diff.parts.removed.length,
     linesAdded: diff.lines.added.filter(drawn).length,
+    linesChanged: diff.lines.changed.filter(drawn).length,
     linesRemoved: diff.lines.removed.filter(drawn).length,
+    scopesRemoved: diff.scopes.removed.length,
+    notesRemoved: diff.notes.removed.length,
     newErrors: diff.errors.new.length,
     fixed: diff.errors.fixed.length,
   };
