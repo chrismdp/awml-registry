@@ -42,13 +42,13 @@ export function lineMatches(
     const now = dl.fields.find((f) => f.field === "label");
     if (!now) return true;
     const said = folded(now.to);
-    return said === "" ? !folded(l.label) || Boolean(l.broken) : saysOf(folded(l.label)).includes(said);
+    return said === "" ? !folded(l.label) || Boolean(l.broken) : saysOf(folded(l.label)).some((t) => same(t, said));
   }
   const breaks = (dl.breaks ?? []).map(folded).filter(Boolean);
   if (Boolean(l.broken) !== breaks.length > 0) return false;
   const said = [folded(dl.label), ...(dl.widens ?? []).map(folded)].filter(Boolean).join(" · ");
   const label = folded(l.label);
-  return label === [said, ...breaks].filter(Boolean).join(" · ") || (said !== "" && saysOf(label).includes(said));
+  return same(label, [said, ...breaks].filter(Boolean).join(" · ")) || (said !== "" && saysOf(label).some((t) => same(t, said)));
 }
 
 // What each of the lines a drawn line joins says, read back from its label
@@ -65,6 +65,10 @@ function saysOf(label: string): string[] {
   }
   return all;
 }
+
+// Two labels the same but for spaces: a drawn label is wrapped, a word too
+// long for one line split with no space, and its lines are joined with one.
+const same = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
 
 // A drawn line's label as one text, its wrapped lines joined.
 const labelOf = (l: DrawnLine) => (l.label ? l.label.lines.join(" ") : undefined);

@@ -447,6 +447,15 @@ describe("the drawing's marks (#141)", () => {
     expect(countsOf(diff, { older, newer })).toMatchObject({ linesAdded: 1 });
   });
 
+  it("marks a new line whose label is wrapped mid-word, a word too long for one line", async () => {
+    const hooked = `${second}  - { from: notes, to: dates, kind: data, label: "https://hooks.example.com/newsletter-ready" }\n`;
+    const diff = await engine.diff(second, hooked);
+    const drawn = markDrawing(await layOutGraph(graphOf(await engine.graph(hooked))), diff, "full");
+    const line = drawn.lines.find((l) => l.from === "notes" && l.to === "dates");
+    expect(line?.label?.lines.length).toBeGreaterThan(1);
+    expect(line?.change).toBe("added");
+  });
+
   it("keeps a new red line red and marks it new", async () => {
     const diff = await engine.diff(second, red);
     const drawn = markDrawing(await layOutGraph(graphOf(await engine.graph(red))), diff, "full");
