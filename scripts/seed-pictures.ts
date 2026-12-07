@@ -19,6 +19,10 @@
 //   acme/dinners#favourites, so acme/dinners is referred to by it;
 // - acme/pantry, public, a copy of acme/shopping under another title, so dinners' favourites are
 //   referred to by two workflows and their mark opens a menu;
+// - acme/newsletter, public, at two versions that differ, so its page has Show changes and
+//   /acme/newsletter/compare/1...2 shows what changed (#141): the second relabels the draft, adds
+//   a step that checks its dates, and removes the step that archived it and the red line that sent
+//   it without the editor's yes;
 // - acme/cupboards, private;
 // - ana/dinners, private;
 // - ana/letters, private, a copy of acme/client-email under ana's own title, which her Mac mini
@@ -73,6 +77,9 @@ const inbox = fixture("client-email.yaml")
     '{ id: cowork, label: "Claude Cowork, Mac mini", parts',
     '{ id: cowork, label: "Claude Cowork, Mac mini", platform: acme/platforms/cowork-mac-mini, parts',
   );
+
+// The club's newsletter as first pushed, with a red line: the draft sent without the editor's yes.
+const newsletter = `${fixture("compare/newsletter-1.yaml")}  - { from: draft, to: send, kind: data, label: "sent without the editor's yes" }\n`;
 
 // The client's email under ana's own title, kept private on her account.
 const letters = fixture("client-email.yaml").replace("title: A client's email, answered with a draft", "title: Ana's letters");
@@ -149,6 +156,8 @@ export async function seed({ base, send, signInLink }: SeedOptions): Promise<{ c
     ["/api/v1/acme/inbox/versions", { workflow: inbox, visibility: "public" }],
     ["/api/v1/acme/shopping/versions", { workflow: fixture("shopping.yaml"), visibility: "public" }],
     ["/api/v1/acme/pantry/versions", { workflow: pantry, visibility: "public" }],
+    ["/api/v1/acme/newsletter/versions", { workflow: newsletter, visibility: "public" }],
+    ["/api/v1/acme/newsletter/versions", { workflow: fixture("compare/newsletter-2.yaml") }],
     ["/api/v1/acme/cupboards/versions", { workflow: cupboards, visibility: "private" }],
     ["/api/v1/ana/dinners/versions", { workflow: fixture("dinners.yaml"), visibility: "private" }],
     ["/api/v1/ana/letters/versions", { workflow: letters, visibility: "private" }],

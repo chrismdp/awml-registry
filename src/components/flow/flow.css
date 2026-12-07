@@ -126,6 +126,35 @@
 .react-flow.flow-lit :is(.flow-edge, .flow-label-svg):not(.lit) { opacity: 0.25; }
 @media (prefers-reduced-motion: reduce) { .flow-canvas :is(.flow-part, .flow-scope, .flow-note-mark, .flow-edge, .flow-label-svg) { transition: none; } }
 
+/* What changed between two versions (#141), in no new colour, since every
+   colour already means something in a drawing. An added part has a solid
+   ink ring and a black "+ New" tag over its top left corner; a changed one a
+   dashed ink ring and an outlined "~ Changed" tag. An added line is thick
+   ink, unless it is red or carries untrusted text, which keep their colours;
+   a new red line's label has the "+ New" tag. Everything else fades as what
+   isn't connected to a lit part does; in Changes
+   only, the parts beside what changed are at half strength. */
+.flow-ring { fill: none; stroke: var(--ink); stroke-width: 2px; }
+.flow-change.changed .flow-ring { stroke-dasharray: 6 4; }
+.flow-tag rect { fill: var(--ink); stroke: var(--ink); stroke-width: 1.5px; }
+.flow-tag text { fill: var(--paper); font-weight: 700; }
+.flow-tag.changed rect { fill: var(--paper); }
+.flow-tag.changed text { fill: var(--ink); }
+.flow-line.added { stroke: var(--ink); stroke-width: 3.5px; stroke-dasharray: none; }
+.flow-arrow.added path { fill: var(--ink); }
+.fade-back { opacity: 0.25; }
+.fade-half { opacity: 0.5; }
+/* A changed part's note card, under it while it is hovered or has the focus. */
+.flow-change-card { display: none; position: absolute; left: 0; top: calc(100% + 10px); z-index: 20; width: max-content; max-width: 320px; padding: 10px 14px; border-radius: 14px; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 0 6px 20px rgba(22, 23, 27, 0.2); font-family: var(--sans); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; pointer-events: none; }
+.react-flow__node:is(:hover, :focus-visible, :focus-within) .flow-change-card { display: block; }
+.react-flow__node:has(.flow-change-card):is(:hover, :focus-visible, :focus-within) { z-index: 1000 !important; }
+.flow-change-field + .flow-change-field { margin-top: 8px; }
+.flow-change-name { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); }
+.flow-change-field del { display: block; color: var(--ink-faint); }
+.flow-change-now { display: block; color: var(--ink); }
+.flow-change-now ins { text-decoration: none; background: var(--wash); box-shadow: 0 0 0 1px var(--edge); border-radius: 3px; font-weight: 600; }
+.flow-blank { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; }
+
 /* Jumping along a line (#137): the lit part's round buttons, each on its line
    just outside the part, filled for a line out and outlined for a line in,
    with a soft halo while hovered or focused; and the preview that floats over

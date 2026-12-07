@@ -77,14 +77,29 @@ pre, code { font-family: var(--mono); }
 .site-nav a[aria-current="page"] { font-weight: 700; }
 .account { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: none; }
 .account:hover { color: var(--ink); }
-/* On a phone the site header stays one line: the mark without the word, and
-   the avatar without the name, each still named for a screen reader. */
+/* On a phone the site header stays one line: the mark without the word, still
+   named for a screen reader, and a burger button whose menu holds the main
+   links and the account or Sign in, and on a compare page, first, "This
+   comparison" (#141). Wider, the menu isn't there. */
+.site-menu { display: none; position: relative; }
+.site-menu > summary { list-style: none; width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); cursor: pointer; }
+.site-menu > summary::-webkit-details-marker { display: none; }
+.site-menu[open] > summary { background: var(--wash); }
+.site-menu > summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.site-menu-list { position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; width: min(280px, calc(100vw - 32px)); padding: 8px; border-radius: 16px; background: var(--paper); box-shadow: 0 0 0 1px rgba(22, 23, 27, 0.12), 0 8px 32px rgba(22, 23, 27, 0.16); display: flex; flex-direction: column; gap: 6px; }
+.site-menu-list section { display: flex; flex-direction: column; }
+.site-menu-list .site-menu-comparison { display: none; }
+.wrap:has(.compare) .site-menu-list .site-menu-comparison { display: flex; }
+.wrap:has(.compare) .site-menu-list section + section { padding-top: 6px; border-top: 1px solid var(--rule); }
+.site-menu-list h2 { margin: 6px 12px 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); }
+.site-menu-list a { min-height: 44px; padding: 0 12px; border-radius: 10px; display: flex; align-items: center; font-size: 16px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.site-menu-list a:hover, .site-menu-list a:focus-visible { background: var(--wash); outline: none; }
 @media (max-width: 600px) {
   .site-header { flex-wrap: nowrap; gap: 12px; padding: 14px 0; }
   .site-header .left { flex-wrap: nowrap; gap: 18px; min-width: 0; }
-  .site-header .brand span, .site-header .account > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .site-nav { flex-wrap: nowrap; gap: 14px; }
-  .site-header .button { flex: none; padding: 10px 16px; }
+  .site-header .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .site-header .site-nav, .site-header > .account, .site-header > .button { display: none; }
+  .site-menu { display: block; }
 }
 .avatar {
   width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: var(--paper);
@@ -247,6 +262,72 @@ pre, code { font-family: var(--mono); }
   .wf-stage > .flow-frame { flex: none; height: 74dvh; }
   .panel, .change-panel { position: fixed; z-index: 30; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 80dvh; border-radius: 22px 22px 0 0; }
   .wf-stage:has(> .info-panel:not([hidden])) .flow-switches { right: 10px; }
+}
+/* Show changes (#141): a button on a version's bar beside Info, and a link on
+   each line of the versions list. */
+.versions .versions-compare { margin-left: 10px; font-size: 13px; font-weight: 600; }
+/* The compare page (#141): the workflow's bar with the compare bar in place
+   of the tabs, then a page that scrolls: the summary, the drawing at a fixed
+   height, what was removed and the file's diff. */
+.compare-bar { grid-area: tabs; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; }
+.compare-label, .compare-dots { color: var(--ink-faint); font-weight: 600; }
+.compare-when { color: var(--ink-soft); font-size: 13px; }
+.compare-pick { position: relative; }
+.compare-pick > summary { list-style: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: var(--wash); box-shadow: inset 0 0 0 1.5px var(--edge); font-weight: 700; cursor: pointer; white-space: nowrap; }
+.compare-pick > summary::-webkit-details-marker { display: none; }
+.compare-pick .short { display: none; }
+.compare-pick-list { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 240px; margin: 0; padding: 8px 14px; list-style: none; border-radius: 14px; background: var(--paper); box-shadow: 0 0 0 1px rgba(22, 23, 27, 0.12), 0 8px 24px rgba(22, 23, 27, 0.14); }
+.compare-pick-list li { padding: 6px 0; white-space: nowrap; }
+.compare-pick-list li + li { border-top: 1px solid var(--rule); }
+.compare-pick-list .note { color: var(--ink-faint); font-size: 13px; }
+.compare-body { width: 100%; max-width: 1320px; margin: 0 auto; padding: 20px 24px 80px; display: flex; flex-direction: column; gap: 20px; }
+.compare-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.compare-chip { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--edge); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+a.compare-chip:hover { box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
+.compare-chip.added { background: var(--ink); color: var(--paper); box-shadow: none; }
+a.compare-chip.added:hover { color: var(--paper); }
+.compare-chip.changed { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.compare-chip.error { color: #b02a23; box-shadow: inset 0 0 0 1.5px #d0342c; }
+.compare-chip.none, .compare-chip.fixed { color: var(--ink-soft); background: var(--wash); box-shadow: none; }
+.compare-chip .short, .compare-sep { display: none; }
+.compare-stage { position: relative; border-radius: 20px; }
+.compare-stage > .flow-frame { height: 640px; }
+.compare-stage > .cannot-draw { padding: 40px; }
+.compare-removed, .compare-file { background: var(--wash); border-radius: 24px; padding: 24px; min-width: 0; }
+.compare-removed h2, .compare-file h2 { margin: 0 0 12px; font-size: 18px; font-weight: 700; }
+.compare-removed h3 { margin: 16px 0 8px; font-size: 15px; font-weight: 700; }
+.removed-cards { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.removed-card { padding: 14px 16px; border-radius: 16px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.removed-kind { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); }
+.removed-card del { font-weight: 700; color: var(--ink-soft); }
+.removed-card p { margin: 4px 0 0; font-size: 14px; color: var(--ink-soft); }
+.removed-lines { margin: 0; padding-left: 20px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.compare-file .converted { margin: 0 0 12px; color: var(--ink-soft); }
+.diff { overflow-x: auto; border-radius: 14px; background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); padding: 6px 0; font-family: var(--mono); font-size: 13px; line-height: 1.6; }
+.diff-row { display: grid; grid-template-columns: 24px 44px 44px max-content; min-width: max-content; }
+.diff-row > * { padding: 0 8px; }
+.diff-row code { font-family: inherit; white-space: pre; }
+.diff-sign { text-align: center; font-weight: 700; }
+.diff-num { text-align: right; color: var(--ink-faint); user-select: none; -webkit-user-select: none; }
+.diff-row.add { background: var(--wash); box-shadow: inset 3px 0 0 var(--ink); }
+.diff-row.add code { font-weight: 500; }
+.diff-row.del { color: var(--ink-faint); }
+.diff-row.del code { text-decoration: line-through; }
+.diff-fold { padding: 2px 16px; color: var(--ink-faint); background: repeating-linear-gradient(90deg, transparent 0 6px, var(--rule) 6px 7px) bottom / 100% 1px no-repeat; }
+/* On a phone the picks say "v6" and "v7", the chips shorten to "+2 parts ~1
+   −1 · +2 lines −2", Open version moves into the site's menu, the drawing is
+   520 pixels tall, and the file keeps one line-number column, its lines wrapping. */
+@media (max-width: 600px) {
+  .compare .compare-open { display: none; }
+  .compare-pick .long, .compare-chip .long { display: none; }
+  .compare-pick .short, .compare-chip .short, .compare-sep { display: inline; }
+  .compare-chip { padding: 0 10px; }
+  .compare-body { padding: 12px 12px 48px; gap: 14px; }
+  .compare-stage > .flow-frame { height: 520px; }
+  .compare-removed, .compare-file { padding: 16px; border-radius: 20px; }
+  .diff-row { grid-template-columns: 20px 36px minmax(0, 1fr); min-width: 0; }
+  .diff-row:not(.del) .diff-num.old, .diff-row.del .diff-num.new { display: none; }
+  .diff-row code { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 /* The YAML and Checks views: full width, under the tabs. */
 .full { padding-bottom: 80px; }

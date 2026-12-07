@@ -1,14 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { PartLink } from "@/server/part-links";
-import type { Drawings, Note, Rect } from "./flow/drawing";
+import { undrawnText, type Drawing as Laid, type Drawings, type Note, type Rect, type Undrawn } from "./flow/drawing";
 import type { FlowApi, FlowCanvasProps } from "./flow/FlowCanvas";
 import { Arrowheads } from "./flow/Graphic";
 import { historyOf, jumped, nameOf, wentBack, type History, type Stop } from "./flow/jumps";
 import { StaticDrawing } from "./flow/StaticDrawing";
-import { destination, followOf, followsOnKey, hrefOf, partInHash } from "./links";
+import { destination, followOf, followsOnKey, hrefOf, partClickedAgain, partInHash } from "./links";
 import { PartMenu } from "./PartLinks";
 import { COMPACT_INSET, fit, INSET, STEP, viewOf, type Box, type Viewport } from "./viewport";
 
@@ -32,6 +32,12 @@ export const FRAME_LABEL = "Workflow drawing. Drag a part to move it; drag the b
 // every link in a new tab, never in its frame, and is `compact`: smaller
 // switches, leaving a small frame more of itself. It is given no layout with
 // descriptions open, so it shows labels only, with no Descriptions switch.
+//
+// A comparison of two versions (#141) draws the newer marked with what
+// changed, and gives `changes`: the drawing of just what was added or changed
+// and the parts they join to, or why there is none, and whether its Changes
+// only switch starts on. With it off, the drawing opens framed on what
+// changed, and a link to a part's fragment moves the view to that part.
 export function Drawing({
   drawings,
   links = [],
@@ -40,6 +46,7 @@ export function Drawing({
   startFlowOnly = false,
   newTab = false,
   compact = false,
+  changes,
 }: {
   drawings: Drawings;
   links?: PartLink[];
@@ -48,20 +55,28 @@ export function Drawing({
   startFlowOnly?: boolean;
   newTab?: boolean;
   compact?: boolean;
+  changes?: { drawings: Drawings | Undrawn | null; on: boolean };
 }) {
   const id = "flow" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const frame = useRef<HTMLDivElement>(null);
   const [flowOnly, setFlowOnly] = useState(startFlowOnly);
   const [described, setDescribed] = useState(false);
+  const [changesOnly, setChangesOnly] = useState(changes?.on ?? false);
   const [start, setStart] = useState<Viewport>();
   const [live, setLive] = useState(false);
   const [note, setNote] = useState<{ title: string; notes: Note[] }>();
   const [menu, setMenu] = useState<{ link: PartLink; node: Box }>();
   const [target, setTarget] = useState<string>();
   const api = useRef<FlowApi>(undefined);
+  // Changes only shows its own layouts (#141), or says why it has none.
+  const only = changesOnly ? changes?.drawings : undefined;
+  const blank = only === null ? NOTHING_CHANGED : only && "undrawn" in only ? undrawnText(only, "workflow") : undefined;
+  const base = only && !("undrawn" in only) ? only : drawings;
   // The Descriptions switch shows the layouts with every description open (#114).
-  const layouts = described && drawings.open ? drawings.open : drawings;
+  const layouts = described && base.open ? base.open : base;
   const drawing = flowOnly ? layouts.flow : layouts.full;
+  // A comparison's whole drawing opens framed on what changed.
+  const focus = useMemo(() => (changes && !only ? changedIn(drawing) : undefined), [changes, only, drawing]);
   // Where each jump along a line started, for Back (#137), forgotten when a
   // switch shows another layout.
   const [jumps, setJumps] = useState<History>({ drawing, stops: [] });
@@ -70,9 +85,9 @@ export function Drawing({
 
   // Once React Flow has loaded, it starts just where the server's SVG shows
   // the drawing, whichever drawing the switch shows by then.
-  const shown = useRef(drawing);
+  const shown = useRef(focus ?? drawing.box);
   useEffect(() => {
-    shown.current = drawing;
+    shown.current = focus ?? drawing.box;
   });
   useEffect(() => {
     let mounted = true;
@@ -82,20 +97,41 @@ export function Drawing({
       if (!mounted || !f || !svg) return;
       const at = f.getBoundingClientRect();
       const r = svg.getBoundingClientRect();
-      setStart(viewOf({ x: r.left - at.left, y: r.top - at.top, width: r.width, height: r.height }, shown.current.box));
+      setStart(viewOf({ x: r.left - at.left, y: r.top - at.top, width: r.width, height: r.height }, shown.current));
     });
     return () => {
       mounted = false;
     };
   }, []);
 
-  // The part the address's fragment names is outlined.
+  // The part the address's fragment names is outlined; in a comparison, the
+  // view moves to it when a link names it, again when a link the address
+  // already ends in is followed again, and when the page opens with one (#141).
+  const shows = Boolean(changes);
   useEffect(() => {
     const read = () => setTarget(partInHash(window.location.hash) ?? undefined);
+    const followed = () => {
+      read();
+      const part = partInHash(window.location.hash);
+      if (shows && part) api.current?.show(part);
+    };
+    const clicked = (e: Event) => {
+      const link = e.target instanceof Element ? e.target.closest("a") : null;
+      const part = partClickedAgain(link?.getAttribute("href") ?? null, window.location.hash);
+      if (shows && part) api.current?.show(part);
+    };
     read();
-    window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
-  }, []);
+    window.addEventListener("hashchange", followed);
+    document.addEventListener("click", clicked);
+    return () => {
+      window.removeEventListener("hashchange", followed);
+      document.removeEventListener("click", clicked);
+    };
+  }, [shows]);
+  useEffect(() => {
+    const part = partInHash(window.location.hash);
+    if (live && shows && part) api.current?.show(part);
+  }, [live, shows]);
 
   const inset = compact ? COMPACT_INSET : INSET;
   const fitOf = useCallback(
@@ -213,10 +249,14 @@ export function Drawing({
       <svg className="flow-defs" width={0} height={0} aria-hidden>
         <Arrowheads id={id} />
       </svg>
-      <StaticDrawing drawing={drawing} id={id} links={links} hrefs={hrefs} hidden={live} defs={false} newTab={newTab} />
-      {start && (
+      {blank !== undefined && <p className="cannot-draw flow-blank">{blank}</p>}
+      {/* With Changes only on and nothing to draw, the whole drawing is still
+          sent, hidden, so React Flow can start from where it shows. */}
+      <StaticDrawing drawing={drawing} id={id} links={links} hrefs={hrefs} hidden={live || blank !== undefined} defs={false} newTab={newTab} view={focus} />
+      {start && blank === undefined && (
         <div className="flow-canvas" style={live ? undefined : { visibility: "hidden" }}>
           <FlowCanvas
+            focus={focus}
             drawing={drawing}
             id={id}
             links={links}
@@ -231,12 +271,17 @@ export function Drawing({
             onJump={onJump}
             fitOf={fitOf}
             inset={inset}
-            descriptions={Boolean(drawings.open)}
+            descriptions={Boolean(base.open)}
           />
         </div>
       )}
       <div className="flow-controls flow-switches">
-        {drawings.open && (
+        {changes && (
+          <button type="button" className="flow-toggle" aria-pressed={changesOnly} onClick={() => setChangesOnly(!changesOnly)}>
+            Changes only
+          </button>
+        )}
+        {base.open && (
           <button type="button" className="flow-toggle" aria-pressed={described} onClick={() => setDescribed(!described)}>
             Descriptions
           </button>
@@ -277,6 +322,25 @@ export function Drawing({
       {menu && <PartMenu link={menu.link} node={menu.node} onClose={closeMenu} newTab={newTab} />}
     </div>
   );
+}
+
+// What Changes only says when no part or line in the drawing was added or
+// changed (#141), as a scope or a note changed alone isn't marked.
+const NOTHING_CHANGED = "No part or line in the drawing was added or changed.";
+
+// The box round what a comparison marks as changed in a drawing (#141): its
+// added and changed parts, and its marked lines, with room round them, or
+// none when nothing is marked.
+function changedIn(d: Laid): Rect | undefined {
+  const rects: Rect[] = [
+    ...d.parts.filter((p) => p.change),
+    ...d.lines.filter((l) => l.change || l.newError).flatMap((l) => [...l.points.map((p) => ({ ...p, width: 0, height: 0 })), ...(l.label ? [{ ...l.label, x: l.label.x - l.label.width / 2, y: l.label.y - l.label.height / 2 }] : [])]),
+  ];
+  if (!rects.length) return undefined;
+  const room = 48;
+  const x = Math.min(...rects.map((r) => r.x)) - room;
+  const y = Math.min(...rects.map((r) => r.y)) - room;
+  return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) + room - x, height: Math.max(...rects.map((r) => r.y + r.height)) + room - y };
 }
 
 function Control({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {

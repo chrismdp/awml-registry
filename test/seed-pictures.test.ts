@@ -10,6 +10,7 @@ import SystemPage from "@/app/[owner]/systems/[slug]/page";
 import WorkflowPlatformPage from "@/app/[owner]/[slug]/platform/page";
 import WorkflowFitPage from "@/app/[owner]/[slug]/fit/page";
 import PlatformWorkflowsPage from "@/app/[owner]/platforms/[slug]/workflows/page";
+import ComparePage from "@/app/[owner]/[slug]/compare/[range]/page";
 import { seed } from "../scripts/seed-pictures";
 import { BASE, request, sentEmails, type Who } from "./helpers";
 import { renderPage } from "./pages";
@@ -94,6 +95,20 @@ describe("seeding a registry for the build's pictures", () => {
       { owner: "acme", slug: "pantry", title: "The family's pantry", visibility: "public", parts: ["favourites"] },
       { owner: "acme", slug: "shopping", title: "The family's shopping", visibility: "public", parts: ["favourites"] },
     ]);
+  });
+
+  it("pushes acme/newsletter at two versions that differ, so its compare page shows what changed (#141)", async () => {
+    await seeded();
+    expect((await read("/api/v1/acme/newsletter")).body).toMatchObject({ title: "The club's newsletter", visibility: "public" });
+    const compared = await read("/api/v1/acme/newsletter/compare/1...2");
+    expect(compared.status).toBe(200);
+    expect(compared.body.parts.added.map((p: { id: string }) => p.id)).toEqual(["dates"]);
+    expect(compared.body.parts.changed.map((p: { id: string }) => p.id)).toEqual(["draft"]);
+    expect(compared.body.parts.removed.map((p: { id: string }) => p.id)).toEqual(["archive"]);
+    expect(compared.body.errors.fixed).toHaveLength(1);
+    const page = await renderPage(ComparePage, { owner: "acme", slug: "newsletter", range: "1...2" });
+    expect(page.status).toBe(200);
+    expect(page.html).toContain("compare-summary");
   });
 
   it("pushes acme/systems/kitchen, public, holding acme's private cupboards, which a visitor sees only counted", async () => {

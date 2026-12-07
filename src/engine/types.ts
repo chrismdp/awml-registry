@@ -100,6 +100,44 @@ export type ListedCheck = {
 // converted at all.
 export type Converted = { file: string; notes: string[]; mistakes: string[] } | { error: string };
 
+// A line as `awml diff` gives it, as `graph` gives a line: its ends by their
+// ids, its kind, its label, which way it points, and the rules it breaks.
+export type DiffLine = {
+  from: string;
+  to: string;
+  kind: string;
+  label?: string;
+  points?: string;
+  publishes?: boolean;
+  widens?: string[];
+  breaks?: string[];
+  untrusted?: string;
+};
+
+// One field of a part, scope, note or line that changed: its name, such as
+// "label", and what it was and is, a text or a list.
+export type DiffField = { field: string; from?: unknown; to?: unknown };
+
+// A part, scope or note as `awml diff` gives one added or removed: its id, its
+// kind and label, the scope it is in, and the other fields `graph` gives it. A
+// removed part comes with the lines it was joined to, and a note with what it
+// was tied to.
+export type DiffItem = { id: string; kind?: string; label?: string; in?: string; lines?: DiffLine[]; ties?: string[] } & Record<string, unknown>;
+
+// What changed between two files of one workflow, as `awml diff --json` gives
+// it (AWML 0.11.2, #141): the parts, scopes, notes and lines added, removed
+// and changed, each in file order; the errors, red lines, that are new and
+// those that went; and `file`, the files' unified diff, "" when they are the
+// same.
+export type Diff = {
+  parts: { added: DiffItem[]; removed: DiffItem[]; changed: { id: string; fields: DiffField[] }[] };
+  scopes: { added: DiffItem[]; removed: DiffItem[]; changed: { id: string; fields: DiffField[] }[] };
+  notes: { added: DiffItem[]; removed: DiffItem[]; changed: { id: string; fields: DiffField[] }[] };
+  lines: { added: DiffLine[]; removed: DiffLine[]; changed: (Pick<DiffLine, "from" | "to" | "kind"> & { fields: DiffField[] })[] };
+  errors: { new: DiffLine[]; fixed: DiffLine[] };
+  file: string;
+};
+
 export interface Engine {
   // The AWML it was built from: its release and its commit, as
   // vendor/awml/version.json pins them.
@@ -155,6 +193,10 @@ export interface Engine {
   // holds every part, as `awml fit --parts` does. At least one description
   // must be given, and every file must be valid.
   fitParts(workflow: string, descriptions: string[]): Promise<PartsReport>;
+  // What changed between two files of one workflow, the older first, as `awml
+  // diff` says (AWML 0.11.2, #141). Both files must be valid; the file diff
+  // names each workflow.yaml.
+  diff(older: string, newer: string): Promise<Diff>;
 
   // Several workflows given together, as a system gives them, each at a path
   // ending owner/slug.yaml so the refs between them are followed. Every file

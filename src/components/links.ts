@@ -29,6 +29,12 @@ export function partInHash(hash: string): string | null {
   return PART.test(part) ? part : null;
 }
 
+// The part a click on a link to a fragment the address already ends in names,
+// so following it again can move the view, as no hashchange fires (#141).
+export function partClickedAgain(href: string | null, hash: string): string | null {
+  return href !== null && href.startsWith("#") && href === hash ? partInHash(href) : null;
+}
+
 // A link's attributes that open it in a new tab, as every link in a drawing
 // embedded on another site does (#75).
 export const NEW_TAB = { target: "_blank", rel: "noopener" } as const;

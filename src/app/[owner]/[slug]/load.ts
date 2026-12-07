@@ -1,8 +1,14 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import { errorsIn, mistakesIn, type CheckedFile, type CheckRow } from "@/components/Checks";
 import type { FitGroup, FitTab, VersionViewProps } from "@/components/VersionView";
+import type { CompareViewProps, RemovedCard } from "@/components/CompareView";
+import { diffRows } from "@/components/FileDiff";
+import { markDrawing } from "@/components/flow/changes";
+import type { Drawings } from "@/components/flow/drawing";
+import { graphOf, type Graph } from "@/components/flow/graph";
 import type { Db } from "@/db/client";
-import { engine, type ListedCheck } from "@/engine";
+import { engine, type Diff, type DiffItem, type DiffLine, type ListedCheck } from "@/engine";
+import { changesOnlyGraph, compareVersions, countsOf, rangeOf } from "@/server/compare";
 import { asRead } from "@/server/as-read";
 import { refPath, refsAsSeen } from "@/server/refs";
 import { awmlOf, implementationsOf, partKinds, readYaml } from "@/server/awml-file";
@@ -68,13 +74,16 @@ export async function loadVersion(
 }
 
 // A version as `viewer` may see its page, once it has been read for them: a
-// workflow's embed (#75) gives it nobody, as someone signed out.
+// workflow's embed (#75) gives it nobody, as someone signed out. A
+// comparison (#141) shows none of the page's panels, so asks for them
+// `panels` false, and none of its forks, systems or forking is read.
 export async function versionProps(
   { db, viewer }: { db: Db; viewer: Viewer },
   v: NonNullable<Awaited<ReturnType<typeof readVersion>>>,
   n: string,
   asked?: PageView,
   implementation?: string,
+  panels = true,
 ): Promise<VersionViewProps> {
   const address = workflowPath(v.owner, v.slug, n === "latest" ? "latest" : v.number);
   const workflow = v.files.workflow;
@@ -145,10 +154,10 @@ export async function versionProps(
   const workflowRead = workflow ? readFile("workflow") : undefined;
   const [refs, forks, referredBy, systems, organisations] = await Promise.all([
     workflowRead ? refsAsSeen(db, viewer, v.owner, v.slug, workflowRead) : { shown: [], given: [] },
-    forksOf(db, viewer, v.owner, v.slug),
+    panels ? forksOf(db, viewer, v.owner, v.slug) : null,
     referrersOf(db, viewer, v.owner, v.slug),
-    systemsWith(db, viewer, v.owner, v.slug),
-    v.visibility === "public" && viewer ? organisationsOf(db, viewer.id) : [],
+    panels ? systemsWith(db, viewer, v.owner, v.slug) : null,
+    panels && v.visibility === "public" && viewer ? organisationsOf(db, viewer.id) : [],
   ]);
   const shownChecks: CheckedFile[] = refs.given.length
     ? await Promise.all(
@@ -247,6 +256,126 @@ export async function versionProps(
     fit,
     summary: v.summary,
     versions: v.versions,
+  };
+}
+
+// A comparison's page (#141): what changed between versions `range` gives,
+// `{m}...{n}`, as the engine's diff says, over the newer version drawn as its
+// own page draws it, marked with what changed. The same 404 as a missing
+// workflow to anyone who may not see it, and for a range that isn't two of
+// its versions, the older first.
+export async function loadComparison(owner: string, slug: string, range: string): Promise<CompareViewProps> {
+  engine.start().catch(() => {});
+  const context = await pageContext();
+  const compared = await compareVersions(context.db, context.viewer, owner, slug, rangeOf(range));
+  if (!compared) await followOldName(context.db, owner, `/${encodeURIComponent(slug)}/compare/${encodeURIComponent(range)}`);
+  if (!compared || "refused" in compared) notFound();
+  const { from, to } = compared;
+  // A version stored before 0.4 with only a platform file has no security
+  // view, so it is drawn as its platform view, as its own page draws it.
+  const view = to.files.workflow !== undefined || to.files.security !== undefined ? "security" : "platform";
+  const shown = await versionProps(context, to, String(to.number), view, undefined, false);
+  const head = {
+    owner: to.owner,
+    slug: to.slug,
+    title: to.title,
+    visibility: to.visibility,
+    checks: shown.checks,
+    from: from.number,
+    to: { number: to.number, pushedAt: to.pushedAt, pushedBy: to.pushedBy },
+    versions: to.versions,
+    address: shown.address,
+  };
+  if ("unreadable" in compared) return { ...head, unreadable: compared.unreadable };
+  const { diff, files } = compared;
+  const [olderGraph, newerGraph] = await Promise.all([engine.graph(files.from), engine.graph(files.to)]);
+  const older = graphOf(olderGraph);
+  const newer = graphOf(newerGraph);
+  const drawn = shown.drawing;
+  // Changes only is laid out only when the page draws the newer version.
+  const only = drawn && !("undrawn" in drawn) ? changesOnlyGraph(newerGraph, diff) : null;
+  const changes = only ? await drawingsOf(context.db, only) : null;
+  return {
+    ...head,
+    counts: countsOf(diff, { older, newer }),
+    targets: {
+      added: diff.parts.added[0]?.id,
+      changed: diff.parts.changed[0]?.id,
+      linesAdded: diff.lines.added.find((l) => l.kind !== "tie" && l.kind !== "hidden")?.to,
+      linesChanged: diff.lines.changed.find((l) => l.kind !== "tie" && l.kind !== "hidden")?.to,
+      newErrors: diff.errors.new[0]?.to,
+    },
+    drawing: drawn && !("undrawn" in drawn) ? markAll(drawn, diff, "full") : drawn,
+    links: shown.links,
+    changes: {
+      drawings: changes && !("undrawn" in changes) ? markAll(changes, diff, "changes") : changes,
+      // Changes only starts on when the whole drawing has more than 20 parts.
+      on: newer.parts.length > 20,
+    },
+    ...removedOf(diff, older, newer),
+    file: diffRows(diff.file, files.from.split("\n").length - (files.from.endsWith("\n") ? 1 : 0)),
+    converted: compared.converted,
+  };
+}
+
+// Each layout a comparison shows of a drawing marked with what changed (#141).
+function markAll(d: Drawings, diff: Diff, mode: "full" | "changes"): Drawings {
+  const mark = (x: Drawings["full"]) => markDrawing(x, diff, mode);
+  return { full: mark(d.full), flow: mark(d.flow), ...(d.open ? { open: { full: mark(d.open.full), flow: mark(d.open.flow) } } : {}) };
+}
+
+// What a removed part, scope or note was, in words.
+const KIND_WORDS: Record<string, string> = {
+  trigger: "Trigger",
+  context: "Data",
+  connector: "Connection",
+  surface: "Surface",
+  outside: "Outside action",
+  ai: "AI step",
+  code: "Code step",
+  person: "Person's step",
+  review: "Review",
+  approval: "Standing approval",
+};
+
+// The Removed list (#141): a card for each part, scope or note removed, its
+// kind, its old label and what it was joined to, by the labels of the older
+// version; then each removed line between parts both still there, by the
+// labels of the newer.
+function removedOf(diff: Diff, older: Graph, newer: Graph): { removed: RemovedCard[]; removedLines: { from: string; to: string }[] } {
+  const labels = (g: Graph) => new Map<string, string>([...g.parts, ...g.scopes].map((x) => [x.id, x.label]));
+  const was = labels(older);
+  const is = labels(newer);
+  const drawn = (l: DiffLine) => l.kind !== "tie" && l.kind !== "hidden";
+  const name = (id: string) => was.get(id) ?? id;
+  const joined = (id: string, lines: DiffLine[]) => {
+    const said = lines.filter(drawn).map((l) => {
+      const into = l.to === id;
+      const other = name(into ? l.from : l.to);
+      if (l.kind === "start") return into ? `was started by ${other}` : `started ${other}`;
+      return into ? `came from ${other}` : `went to ${other}`;
+    });
+    if (!said.length) return "";
+    const sentence = said.length < 2 ? said[0] : `${said.slice(0, -1).join(", ")}, and ${said.at(-1)}`;
+    const went = said.length === 1 ? "The line went with it." : said.length === 2 ? "Both lines went with it." : `All ${said.length} lines went with it.`;
+    return `${sentence.slice(0, 1).toUpperCase()}${sentence.slice(1)}. ${went}`;
+  };
+  const label = (x: DiffItem) => String(x.label ?? x.id).replace(/\s+/g, " ").trim();
+  const gone = new Set([...diff.parts.removed, ...diff.scopes.removed].map((x) => x.id));
+  return {
+    removed: [
+      ...diff.parts.removed.map((p) => ({ id: p.id, kind: KIND_WORDS[p.kind ?? ""] ?? "Part", label: label(p), joined: joined(p.id, p.lines ?? []) })),
+      ...diff.scopes.removed.map((s) => ({ id: s.id, kind: "Scope", label: label(s), joined: "" })),
+      ...diff.notes.removed.map((n) => ({
+        id: n.id,
+        kind: n.gap ? "Gap in the design" : "Note",
+        label: label(n),
+        joined: n.ties?.length ? `Was on ${n.ties.map(name).join(", ")}.` : "",
+      })),
+    ],
+    removedLines: diff.lines.removed
+      .filter((l) => drawn(l) && !gone.has(l.from) && !gone.has(l.to))
+      .map((l) => ({ from: is.get(l.from) ?? name(l.from), to: is.get(l.to) ?? name(l.to) })),
   };
 }
 

@@ -1,7 +1,8 @@
 import "./flow.css";
 import type { PartLink } from "@/server/part-links";
 import { destination, hrefOf, NEW_TAB } from "../links";
-import type { Drawing, Note } from "./drawing";
+import { wasText } from "./changes";
+import type { Drawing, Note, Rect } from "./drawing";
 import { Arrowheads, LabelGraphic, LineGraphic, NoteIcon, PartGraphic, roundedPath, ScopeGraphic } from "./Graphic";
 import { MAX_ZOOM } from "../viewport";
 
@@ -20,6 +21,7 @@ export function StaticDrawing({
   hidden = false,
   defs = true,
   newTab = false,
+  view,
 }: {
   drawing: Drawing;
   // A name no other drawing on the page has, for its arrowheads.
@@ -33,8 +35,11 @@ export function StaticDrawing({
   // visibility from where it is defined, so it can't be in an SVG React Flow hides.
   defs?: boolean;
   newTab?: boolean;
+  // The part of the drawing it opens on, when not the whole, as a comparison
+  // opens framed on what changed (#141).
+  view?: Rect;
 }) {
-  const { box } = drawing;
+  const box = view ?? drawing.box;
   const target = newTab ? NEW_TAB : {};
   const notes = notesBy(drawing.notes);
   const linked = new Map(links.map((l) => [l.part, l]));
@@ -68,14 +73,14 @@ export function StaticDrawing({
       {drawing.lines.map((l) => (
         <LineGraphic key={l.id} id={id} line={l} d={roundedPath(l.points)} />
       ))}
-      {drawing.lines.map((l) => l.label && <LabelGraphic key={l.id} label={l.label} at={l.label} style={l.style} />)}
+      {drawing.lines.map((l) => l.label && <LabelGraphic key={l.id} label={l.label} at={l.label} style={l.style} line={l} />)}
       {drawing.parts.map((p) => {
         const link = linked.get(p.id);
         const to = link ? destination(link) : null;
         const graphic = <PartGraphic part={p} link={link} />;
         return (
           <g key={p.id} transform={`translate(${p.x}, ${p.y})`} data-part={p.id} data-in={p.scope}>
-            {link && <title>{link.title}</title>}
+            {link ? <title>{link.title}</title> : p.was && <title>{wasText(p.was)}</title>}
             {to && to !== "menu" ? (
               <a href={to} aria-label={`${p.lines.join(" ")}. ${link!.title.split("\n").join(". ")}`} {...target}>
                 {graphic}

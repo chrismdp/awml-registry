@@ -94,8 +94,9 @@ describe("a workflow's Versions list", () => {
 
     const latest = versionsOf((await renderPage(WorkflowPage, { owner: o, slug: "dinners" })).html);
     // Newest first; the one shown is marked Showing, and the newest Latest.
-    expect(latest.lines[0]).toMatch(new RegExp(`^#3 · ${o} · Today \\d{1,2}:\\d{2}(am|pm) · 0\\.11 Showing Latest$`));
-    expect(latest.lines[1]).toMatch(new RegExp(`^#2 · ${o} · (Today|Yesterday|\\d+ \\w{3} \\d{4},) .* · 0\\.3$`));
+    // Each but the first ends with Show changes (#141).
+    expect(latest.lines[0]).toMatch(new RegExp(`^#3 · ${o} · Today \\d{1,2}:\\d{2}(am|pm) · 0\\.11 Showing Latest Show changes$`));
+    expect(latest.lines[1]).toMatch(new RegExp(`^#2 · ${o} · (Today|Yesterday|\\d+ \\w{3} \\d{4},) .* · 0\\.3 Show changes$`));
     expect(latest.lines[2]).toBe(`#1 · ${o} · 18 Oct 2026, 9:12am · 0.2`);
     // The version shown is bold, not a link; the others link to their pages,
     // and each pusher to their page.
@@ -107,7 +108,7 @@ describe("a workflow's Versions list", () => {
     const old = versionsOf((await renderPage(VersionPage, { owner: o, slug: "dinners", n: "1" })).html);
     expect(old.html).toContain(`<a href="/${o}/dinners">#3</a>`);
     expect(old.html).toContain("<strong>#1</strong>");
-    expect(old.lines[0]).toMatch(/ · 0\.11 Latest$/);
+    expect(old.lines[0]).toMatch(/ · 0\.11 Latest Show changes$/);
     expect(old.lines[2]).toBe(`#1 · ${o} · 18 Oct 2026, 9:12am · 0.2 Showing`);
   });
 });
