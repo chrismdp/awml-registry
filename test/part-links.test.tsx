@@ -11,7 +11,7 @@ import { getDb } from "@/db/client";
 import { version, workflow, workflowRef } from "@/db/schema";
 import { referrersOf } from "@/server/registry";
 import { StaticDrawing } from "@/components/flow/StaticDrawing";
-import { destination, partInHash } from "@/components/links";
+import { destination, partClickedAgain, partInHash } from "@/components/links";
 import { PartMenu } from "@/components/PartLinks";
 import { layOut } from "@/server/drawing";
 import { partLinks, type PartLink } from "@/server/part-links";
@@ -312,6 +312,14 @@ describe("the page a link opens", () => {
     expect(partInHash("#")).toBeNull();
     expect(partInHash("#change")).toBe("change");
     expect(partInHash("#not a part")).toBeNull();
+  });
+
+  it("names the part a link to the fragment the address already ends in follows again, as no hashchange fires (#141)", () => {
+    expect(partClickedAgain("#dates", "#dates")).toBe("dates");
+    expect(partClickedAgain("#dates", "#draft")).toBeNull();
+    expect(partClickedAgain("#dates", "")).toBeNull();
+    expect(partClickedAgain("/ana/news#dates", "#dates")).toBeNull();
+    expect(partClickedAgain(null, "#dates")).toBeNull();
   });
 
 });

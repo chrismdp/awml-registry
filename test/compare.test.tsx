@@ -144,6 +144,18 @@ describe("comparing two versions through the API (#141)", () => {
     expect((await request("GET", `/api/v1/${ana.username}/nothing-here/compare/2...1`)).status).toBe(404);
   });
 
+  it("compares a version stored before 0.4 whose platform view doesn't join its security view through the security view alone, as its page draws it", async () => {
+    const ana = await person("ana");
+    const security = example("legacy/dinners-security.yaml");
+    await storeVersion(ana.username, "news", ana, { security, platform: example("legacy/bin-day-platform.yaml") });
+    await push(ana.username, "news", { token: ana.token }, example("dinners.yaml"));
+    const res = await request("GET", `/api/v1/${ana.username}/news/compare/1...2`);
+    expect(res.status, await res.clone().text()).toBe(200);
+    const alone = await engine.convert([security]);
+    const { from: _, to: __, url: ___, ...diff } = await res.json();
+    expect(diff).toEqual(await engine.diff((alone as { file: string }).file, example("dinners.yaml")));
+  });
+
   it("compares a version stored before AWML 0.11 through its file converted to 0.11", async () => {
     const ana = await person("ana");
     await storeVersion(ana.username, "news", ana, { workflow: example("older/dinners-08.yaml") });

@@ -8,7 +8,7 @@ import type { FlowApi, FlowCanvasProps } from "./flow/FlowCanvas";
 import { Arrowheads } from "./flow/Graphic";
 import { historyOf, jumped, nameOf, wentBack, type History, type Stop } from "./flow/jumps";
 import { StaticDrawing } from "./flow/StaticDrawing";
-import { destination, followOf, followsOnKey, hrefOf, partInHash } from "./links";
+import { destination, followOf, followsOnKey, hrefOf, partClickedAgain, partInHash } from "./links";
 import { PartMenu } from "./PartLinks";
 import { COMPACT_INSET, fit, INSET, STEP, viewOf, type Box, type Viewport } from "./viewport";
 
@@ -105,7 +105,8 @@ export function Drawing({
   }, []);
 
   // The part the address's fragment names is outlined; in a comparison, the
-  // view moves to it when a link names it (#141).
+  // view moves to it when a link names it, again when a link the address
+  // already ends in is followed again, and when the page opens with one (#141).
   const shows = Boolean(changes);
   useEffect(() => {
     const read = () => setTarget(partInHash(window.location.hash) ?? undefined);
@@ -114,10 +115,23 @@ export function Drawing({
       const part = partInHash(window.location.hash);
       if (shows && part) api.current?.show(part);
     };
+    const clicked = (e: Event) => {
+      const link = e.target instanceof Element ? e.target.closest("a") : null;
+      const part = partClickedAgain(link?.getAttribute("href") ?? null, window.location.hash);
+      if (shows && part) api.current?.show(part);
+    };
     read();
     window.addEventListener("hashchange", followed);
-    return () => window.removeEventListener("hashchange", followed);
+    document.addEventListener("click", clicked);
+    return () => {
+      window.removeEventListener("hashchange", followed);
+      document.removeEventListener("click", clicked);
+    };
   }, [shows]);
+  useEffect(() => {
+    const part = partInHash(window.location.hash);
+    if (live && shows && part) api.current?.show(part);
+  }, [live, shows]);
 
   const inset = compact ? COMPACT_INSET : INSET;
   const fitOf = useCallback(

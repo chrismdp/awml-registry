@@ -80,11 +80,17 @@ export async function compareVersions(
 const storedAwml = (v: VersionRead) => awmlOf(v.files.workflow ?? v.files.security ?? v.files.platform);
 
 // A version's one workflow as the engine reads it: its file, or for a
-// version stored before 0.4, its security and platform views joined, or the
-// security view alone, converted.
-function fileOf(v: VersionRead) {
+// version stored before 0.4, its security and platform views joined, or,
+// where they don't join, the security view alone, converted, as its page
+// draws it.
+async function fileOf(v: VersionRead) {
   const { files } = v;
-  return asRead(files, files.workflow !== undefined ? "workflow" : files.platform !== undefined ? "platform" : "security");
+  if (files.workflow !== undefined) return asRead(files, "workflow");
+  if (files.platform !== undefined) {
+    const joined = await asRead(files, "platform");
+    if (!("error" in joined) || files.security === undefined) return joined;
+  }
+  return asRead(files, "security");
 }
 
 // How much changed, as the page's summary and the tool's text count it, each
