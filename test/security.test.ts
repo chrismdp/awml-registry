@@ -25,7 +25,9 @@ import InventoryPage from "@/app/[owner]/inventory/page";
 import OrgSettingsPage from "@/app/[owner]/settings/page";
 import GalleryPage from "@/app/gallery/page";
 import WorkflowEmbed from "@/app/[owner]/[slug]/embed/page";
+import ComparePage from "@/app/[owner]/[slug]/compare/[range]/page";
 import { BASE, example, orgWith, person, request, withEdition, type Who } from "./helpers";
+import { call, post } from "./mcp-client";
 import { renderPage, sealed, type Page } from "./pages";
 
 const workflow = example("dinners.yaml");
@@ -1366,5 +1368,100 @@ describe("A person's own private platforms", () => {
       });
       expect([fit.status, await fit.text()]).toEqual([401, hidden.body]);
     });
+  });
+});
+
+// Show changes (#141): a workflow's comparison is seen exactly as its
+// versions are, at each door: its page, its API and the MCP tool `compare`.
+describe("A workflow's comparison", () => {
+  // acme's private payroll at two versions, and beta's private secret-plans at two, Bea its owner.
+  async function compared() {
+    const { olive, mo, nell } = await acme();
+    expect((await push("acme", "payroll", { token: olive.token })).status).toBe(201);
+    const bea = await person("bea");
+    await orgWith("beta", bea);
+    for (let i = 0; i < 2; i++) await push("beta", "secret-plans", { token: bea.token }, "private");
+    return { olive, mo, nell, bea };
+  }
+
+  // Each door's answer for a comparison, as a person, by their cookie on the
+  // page and their token on the API and the tool, or as nobody: the page's
+  // status, and the API's and the tool's whole answers, to set beside a
+  // missing workflow's.
+  async function doors(who: { cookie: string; token: string } | undefined, owner: string, slug: string, range = "1...2") {
+    const page = await renderPage(ComparePage, { owner, slug, range }, { as: who && { cookie: who.cookie } });
+    const api = await request("GET", `/api/v1/${owner}/${slug}/compare/${range}`, { as: who && { token: who.token } });
+    const [from, to] = range.split("...").map(Number);
+    const tool = who ? await call("compare", { owner, slug, from, to }, who.token) : undefined;
+    return { page: page.status, api: { status: api.status, body: await api.json() }, tool: tool && { text: tool.text, isError: tool.isError } };
+  }
+
+  const privateViews = async (actorId: string) =>
+    (await (await getDb()).select({ actorId: auditEvent.actorId, action: auditEvent.action, target: auditEvent.target }).from(auditEvent))
+      .filter((e) => e.actorId === actorId && e.action === "private_view")
+      .map((e) => e.target);
+
+  it("positive: a member reads a private workflow's comparison at each door, and each read records a private view", async () => {
+    const { mo } = await compared();
+    const read = await doors(mo, "acme", "payroll");
+    expect(read.page).toBe(200);
+    expect(read.api.status).toBe(200);
+    expect(read.api.body).toMatchObject({ from: 1, to: 2, url: `${BASE}/acme/payroll/compare/1...2` });
+    expect(read.tool?.isError).toBe(false);
+    expect((await privateViews(mo.id)).filter((t) => t === "acme/payroll v1...v2")).toHaveLength(3);
+  });
+
+  it("negative: a non-member and a signed-out visitor get exactly a missing workflow's answers, whatever the range, and nothing is recorded", async () => {
+    const { nell } = await compared();
+    for (const range of ["1...2", "2...1", "1...9"]) {
+      expect(await doors(nell, "acme", "payroll", range), range).toEqual(await doors(nell, "acme", "nothing-here", range));
+      expect(await doors(undefined, "acme", "payroll", range), range).toEqual(await doors(undefined, "acme", "nothing-here", range));
+    }
+    expect(await doors(nell, "acme", "payroll")).toEqual({
+      page: 404,
+      api: { status: 404, body: { errors: ["Not found."] } },
+      tool: { text: "Not found.", isError: true },
+    });
+    expect((await doors(undefined, "acme", "payroll")).page).toBe(404);
+    expect(await privateViews(nell.id)).toEqual([]);
+  });
+
+  it("cross-tenant: one organisation's member gets a missing workflow's answers for another's private comparison, which its own members read", async () => {
+    const { mo, bea } = await compared();
+    expect(await doors(mo, "beta", "secret-plans")).toEqual(await doors(mo, "beta", "nothing-here"));
+    expect(await doors(bea, "acme", "payroll")).toEqual(await doors(bea, "acme", "nothing-here"));
+    expect((await doors(bea, "beta", "secret-plans")).api.status).toBe(200);
+    expect((await doors(mo, "acme", "payroll")).api.status).toBe(200);
+  });
+
+  it("invalid token: a revoked or made-up token gets the same 401 for a private, a public and a missing workflow's comparison", async () => {
+    const { olive, mo } = await compared();
+    for (let i = 0; i < 2; i++) await push("acme", "handbook", { token: olive.token }, "public");
+    await revoke(mo);
+    for (const token of [mo.token, olive.token.slice(0, -2) + "xx"]) {
+      const read = async (slug: string) => {
+        const res = await request("GET", `/api/v1/acme/${slug}/compare/1...2`, { as: { token } });
+        return { status: res.status, body: await res.text() };
+      };
+      const hidden = await read("payroll");
+      expect(hidden.status).toBe(401);
+      expect(hidden.body).toMatch(/token is not valid/);
+      expect(await read("handbook")).toEqual(hidden);
+      expect(await read("nothing-here")).toEqual(hidden);
+      for (const slug of ["payroll", "handbook", "nothing-here"])
+        expect((await post("tools/call", { name: "compare", arguments: { owner: "acme", slug, to: 2 } }, token)).status).toBe(401);
+    }
+  });
+
+  it("roles: an owner and a member each read the organisation's private comparison; a person's own is theirs alone and recorded nowhere", async () => {
+    const { olive, mo, nell } = await compared();
+    expect((await doors(olive, "acme", "payroll")).api.status).toBe(200);
+    expect((await doors(mo, "acme", "payroll")).api.status).toBe(200);
+    expect(await privateViews(olive.id)).toContain("acme/payroll v1...v2");
+    for (let i = 0; i < 2; i++) await push(nell.username, "diary", { token: nell.token }, "private");
+    const before = (await (await getDb()).select().from(auditEvent)).length;
+    expect(await doors(nell, nell.username, "diary")).toMatchObject({ page: 200, api: { status: 200 }, tool: { isError: false } });
+    expect((await (await getDb()).select().from(auditEvent)).length).toBe(before);
+    expect(await doors(olive, nell.username, "diary")).toEqual(await doors(olive, nell.username, "nothing-here"));
   });
 });

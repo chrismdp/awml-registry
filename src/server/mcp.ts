@@ -21,6 +21,7 @@ import { organisationsOf } from "./organisations";
 import { pushPlatformVersion, readPlatformVersion, searchPlatforms } from "./platforms";
 import { checkWorkflow, explore, forkWorkflow, ownerWorkflows, pushVersion, readVersion } from "./registry";
 import { pushSystemVersion } from "./systems";
+import { comparePath, compareVersions, comparisonAnswer, countsOf } from "./compare";
 import { userIdForSecret } from "./tokens";
 import { renamedTo, savedNotice, setUsername } from "./usernames";
 import { viewerFor, type Viewer } from "./viewer";
@@ -187,7 +188,7 @@ function server(person: Person) {
         "implementations, and the platforms they can run on. It refuses an invalid file, and keeps a drawing with " +
         "errors, drawing its errors, the lines that break a rule, in red. Use check to find mistakes and errors in a workflow's file, " +
         "publish to save a new version of owner/slug, fork_workflow to copy a public one into an owner of yours, " +
-        "get to read one, list for an " +
+        "get to read one, compare to see what changed between two of its versions, list for an " +
         "owner's workflows and search for public ones. Use search_platforms and get_platform to find platforms and " +
         "read their descriptions and install recipes, add_platform to save one, and fit_workflow to find where a " +
         "workflow can run. Use publish_system to save a system, several workflows seen together. Use set_username to change the signed-in person's own username. Every call acts as the " +
@@ -298,6 +299,43 @@ function server(person: Person) {
         number: forked.number,
         url,
       });
+    },
+  );
+
+  s.registerTool(
+    "compare",
+    {
+      title: "Compare two versions of a workflow",
+      description:
+        "What changed between two versions of a workflow, as `awml diff` says: the parts, scopes, notes and lines " +
+        "added, removed and changed, the errors new and fixed, and the file's unified diff. `from` defaults to the " +
+        "version before `to`. Gives the comparison's page as url, to show the change to a person.",
+      inputSchema: z.object({
+        owner,
+        slug,
+        from: z.number().int().positive().optional().describe("The older version. Default: the one before `to`."),
+        to: z.number().int().positive().describe("The newer version."),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ owner, slug, from, to }) => {
+      const db = await getDb();
+      const compared = await compareVersions(db, person, await current(db, owner), slug, { from: from ?? to - 1, to });
+      if (!compared) return NOT_FOUND;
+      if ("refused" in compared) return refused([compared.refused]);
+      if ("unreadable" in compared) return refused([compared.unreadable]);
+      const v = compared.to;
+      const url = ownUrl(comparePath(v.owner, v.slug, compared.from.number, v.number));
+      const c = countsOf(compared.diff);
+      const said = [
+        `${c.added} ${c.added === 1 ? "part" : "parts"} added, ${c.changed} changed, ${c.removed} removed`,
+        `${c.linesAdded} ${c.linesAdded === 1 ? "line" : "lines"} added, ${c.linesRemoved} removed`,
+        `${c.newErrors} new ${c.newErrors === 1 ? "error" : "errors"}, ${c.fixed} fixed`,
+      ];
+      return answer(
+        `${v.title}: ${v.owner}/${v.slug}, version ${compared.from.number} to ${v.number}: ${said.join("; ")}. ${url}\n\n${compared.diff.file}`,
+        comparisonAnswer(compared, url),
+      );
     },
   );
 

@@ -1,0 +1,22 @@
+awml: "0.11"
+title: The club's newsletter
+description: |
+  The club's monthly newsletter, drafted by AI from the committee's notes and sent once the editor
+  says yes. The club is fictional.
+scopes:
+  - { id: club, label: "club: the committee" }
+parts:
+  - { id: month, kind: trigger, label: "First of the month" }
+  - { id: notes, kind: context, label: "Committee notes", in: club }
+  - { id: draft, kind: ai, op: draft, label: "Draft the newsletter", in: club }
+  - { id: archive, kind: code, label: "Copy the draft to the archive", in: club }
+  - { id: ask, kind: code, op: do, label: "Ask the editor to send it", in: club }
+  - { id: editor, kind: review, label: "The editor's yes", in: club }
+  - { id: send, kind: outside, label: "Email the members: Ask", in: club }
+lines:
+  - { from: month, to: draft, kind: start }
+  - { from: notes, to: draft, kind: data }
+  - { from: draft, to: archive, kind: start }
+  - { from: draft, to: ask, kind: start, label: the draft }
+  - { from: ask, to: editor, kind: start }
+  - { from: editor, to: send, kind: data, label: "[yes]" }

@@ -15,6 +15,11 @@ tester.run("access-checked", rule, {
       }`,
     },
     {
+      name: "a comparison goes through compareVersions",
+      filename: at("api/v1/[owner]/[slug]/compare/[range]/route.ts"),
+      code: `const compared = await compareVersions(await getDb(), viewer, owner, slug, rangeOf(range));`,
+    },
+    {
       name: "a push goes through pushVersion",
       filename: at("api/v1/[owner]/[slug]/versions/route.ts"),
       code: `const db = await getDb(); const pushed = await pushVersion(db, viewer, owner, slug, body);`,

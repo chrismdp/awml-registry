@@ -29,7 +29,16 @@ export type DrawnPart = Rect & {
   // closed and open. The part is laid out at one or the other, as the
   // drawing is `opened` or not.
   description?: { lines: string[]; closed: Size; opened: Size };
+} & Marked & {
+  // A changed part's fields, each as it was and is (#141).
+  was?: { field: string; from?: unknown; to?: unknown }[];
 };
+
+// How a comparison of two versions marks what it draws of the newer (#141),
+// never stored with a layout: added or changed, or faded back, as what isn't
+// connected to a lit part is, or to half strength, as the parts Changes only
+// draws beside what changed are.
+export type Marked = { change?: "added" | "changed"; fade?: "back" | "half" };
 
 export type Size = { width: number; height: number };
 
@@ -61,6 +70,9 @@ export type DrawnLine = Omit<Line, "label"> & {
   points: Point[];
   // Its label, centred at x, y.
   label?: DrawnLabel;
+} & Marked & {
+  // A red line the older version didn't have (#141).
+  newError?: true;
 };
 
 export type Drawing = {

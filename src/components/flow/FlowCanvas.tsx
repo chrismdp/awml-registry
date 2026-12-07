@@ -44,6 +44,7 @@ import { arrowAngle, buttonsAt, disjoint, JUMP, jumpMotion, jumpsOf, jumpView, p
 import { startPhysics, type Body, type Physics } from "./physics";
 import { clickOf, DRAG, Gesture, hrefOf, Press, tapOf } from "../links";
 import { notesBy, wholeNotes } from "./StaticDrawing";
+import { fieldName, valueText, wasText, wordsOf } from "./changes";
 
 // React Flow drawing what the server laid out, so a dragged part takes its
 // lines with it (issue #62). It starts exactly where the server's SVG was
@@ -67,6 +68,9 @@ export type FlowApi = {
   rectOf(id: string): Rect | undefined;
   // Goes back to where a jump started, lighting the part lit there (#137).
   back(stop: Stop): void;
+  // Moves the view to a part, lit, as a jump lands on one: a comparison's
+  // summary shows the first such change so (#141).
+  show(id: string): void;
 };
 
 // What a lit part's jump buttons do: jump, and preview a jump, or stop.
@@ -124,6 +128,10 @@ export type FlowCanvasProps = {
   fitOf: (box: Rect) => Viewport;
   // The room a fitted drawing leaves at the frame's edges, which a jump fits a part in.
   inset: Inset;
+  // What the drawing opens framed on, and is fitted to on a resize until the
+  // reader moves it or fits the whole, when not the whole drawing, as a
+  // comparison opens on what changed (#141).
+  focus?: Rect;
   // Whether a part's description may be opened (#114): not in an embed,
   // which shows labels only.
   descriptions: boolean;
@@ -229,6 +237,14 @@ function Canvas(p: FlowCanvasProps) {
 
   // Whether the reader has left the drawing fitted, so a resize fits it again.
   const fitted = useRef(true);
+  // What the drawing is fitted to while the reader leaves it fitted: the
+  // focus the drawing shown opened framed on (#141), until Fit fits the
+  // whole, or else the whole.
+  const focus = useRef(p.focus);
+  useEffect(() => {
+    focus.current = p.focus;
+  }, [p.focus]);
+  const fitView = useCallback((nodes: Node[]) => fitOf(focus.current ?? boundsOf(nodes)), [fitOf]);
   const frameOf = useCallback(() => document.querySelector<HTMLElement>(`[data-flow="${p.id}"]`), [p.id]);
   useEffect(() => {
     onApi({
@@ -248,6 +264,7 @@ function Canvas(p: FlowCanvasProps) {
       },
       fit: () => {
         fitted.current = true;
+        focus.current = undefined;
         flow.setViewport(fitOf(boundsOf(flow.getNodes())), { duration: 200 });
       },
       actualSize: () => {
@@ -269,18 +286,28 @@ function Canvas(p: FlowCanvasProps) {
         opening.current = "done";
         landOn(stop.lit, stop.view, { flow, frame, light, preview: setPreview, reduced: reducedMotion() });
       },
+      show: (id) => {
+        const frame = frameOf();
+        const n = flow.getInternalNode(id);
+        if (!frame || !n) return;
+        fitted.current = false;
+        opening.current = "done";
+        const box = { ...n.internals.positionAbsolute, width: n.width ?? 0, height: n.height ?? 0 };
+        const view = jumpView(flow.getViewport(), box, { width: frame.clientWidth, height: frame.clientHeight }, p.inset);
+        landOn(id, view, { flow, frame, light, preview: setPreview, reduced: reducedMotion() });
+      },
     });
-  }, [flow, onApi, fitOf, frameOf, light]);
+  }, [flow, onApi, fitOf, frameOf, light, p.inset]);
 
   // A drawing left fitted is fitted again when its frame changes size, as the
   // server's SVG is.
   useEffect(() => {
     const frame = frameOf();
     if (!frame) return;
-    const resized = new ResizeObserver(() => fitted.current && flow.setViewport(fitOf(boundsOf(flow.getNodes()))));
+    const resized = new ResizeObserver(() => fitted.current && flow.setViewport(fitView(flow.getNodes())));
     resized.observe(frame);
     return () => resized.disconnect();
-  }, [flow, fitOf, frameOf]);
+  }, [flow, fitView, frameOf]);
 
   // The drawing, starting where the server laid it out, which the physics then
   // moves. As it settles, a drawing left fitted is fitted to where it comes to
@@ -323,7 +350,7 @@ function Canvas(p: FlowCanvasProps) {
         const was = opening.current;
         if (opened === 0 || was === "done") return;
         if (fitted.current) {
-          const view = was ?? { from: flow.getViewport(), to: fitOf(boundsOf(nodesOf(drawing, sim.rest.bodies, sim.rest.hulls, latest.current))) };
+          const view = was ?? { from: flow.getViewport(), to: fitView(nodesOf(drawing, sim.rest.bodies, sim.rest.hulls, latest.current)) };
           opening.current = view;
           flow.setViewport({
             x: view.from.x + (view.to.x - view.from.x) * opened,
@@ -345,7 +372,7 @@ function Canvas(p: FlowCanvasProps) {
       physics.current = undefined;
     };
     // `shared` changing (a fragment, say) restyles the nodes below, without laying out again.
-  }, [drawing, p.id, setNodes, flow, fitOf, rerouted]);
+  }, [drawing, p.id, setNodes, flow, fitView, rerouted]);
 
   // The outlined part, the open menu and the links change only what nodes
   // carry and what they are called.
@@ -548,7 +575,11 @@ function a11y(label: string, link: PartLink | undefined, href: string | undefine
 export function labelled(n: FlowNode, shared: Shared): FlowNode {
   if (n.type === "part") {
     const label = n.data.part.lines.join(" ");
-    return { ...n, ...a11y(label, shared.links.get(n.id), undefined, shared.menuFor === n.id), data: { ...n.data, ...shared } };
+    const link = shared.links.get(n.id);
+    // A changed part (#141) takes the focus, which shows its note card, and is named by what changed.
+    const was = n.data.part.was;
+    const named = !link && was ? { focusable: true, ariaRole: "group" as const, ariaLabel: `${label}. Changed. ${wasText(was).split("\n").join(". ")}` } : undefined;
+    return { ...n, ...(named ?? a11y(label, link, undefined, shared.menuFor === n.id)), data: { ...n.data, ...shared } };
   }
   // A workflow's box on a map is a link to its page, whether or not it holds the outside actions
   // that start other workflows, round which it is drawn as the soft box of a scope.
@@ -947,6 +978,26 @@ function PartNodeView({ data, width, height, positionAbsoluteX, positionAbsolute
       {part.description && onOpen && <DescriptionButton title={label} open={open} at={chevronAt(part)} onOpen={() => onOpen(part.id)} />}
       {notes && <NoteButton title={label} notes={notes} at={{ x: part.width - 3, y: part.height - 3 }} onNote={data.onNote} />}
       {data.jumps && data.jumpOn && <JumpButtons id={part.id} jumps={data.jumps} on={data.jumpOn} origin={{ x: positionAbsoluteX, y: positionAbsoluteY }} size={part} />}
+      {part.was && <ChangeCard was={part.was} />}
+    </div>
+  );
+}
+
+// A changed part's note card (#141), shown while the part is hovered or has
+// the focus (flow.css): each field that changed, its old value struck
+// through, and its new value with the words added to it shaded.
+function ChangeCard({ was }: { was: NonNullable<DrawnPart["was"]> }) {
+  return (
+    <div className="flow-change-card" role="tooltip">
+      {was.map((f) => (
+        <div key={f.field} className="flow-change-field">
+          <span className="flow-change-name">{fieldName(f.field)}</span>
+          <del>{valueText(f.from)}</del>
+          <span className="flow-change-now">
+            {wordsOf(valueText(f.from), valueText(f.to)).map((run, i) => (run.added ? <ins key={i}>{run.text}</ins> : <span key={i}>{run.text}</span>))}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -986,7 +1037,7 @@ function LineView({ data }: EdgeProps<FlowEdge>) {
       {line.label && (
         <EdgeLabelRenderer>
           <svg className={`flow-node-svg flow-label-svg${lit}`} width={1} height={1} aria-hidden>
-            <LabelGraphic label={line.label} at={route.label} style={line.style} />
+            <LabelGraphic label={line.label} at={route.label} style={line.style} line={line} />
           </svg>
         </EdgeLabelRenderer>
       )}

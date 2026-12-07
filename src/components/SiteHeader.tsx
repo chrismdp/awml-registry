@@ -4,6 +4,7 @@ import { organisationsOf } from "@/server/organisations";
 import { pageContext } from "@/server/page";
 import { Logo } from "./Logo";
 import { SiteNav } from "./SiteFrame";
+import { SiteMenu } from "./SiteMenu";
 
 const DOCS = "https://github.com/chrismdp/awml#readme";
 
@@ -16,19 +17,20 @@ export async function SiteHeader() {
   // Inventory goes to the viewer's first organisation, to making one, or to sign-in.
   const [org] = viewer ? await organisationsOf(db, viewer.id) : [];
   const inventory = org ? `/${org.slug}/inventory` : viewer ? "/settings" : "/login";
+  const links = [
+    // `/` is the gallery too, unless the edition gives a home page.
+    { href: "/gallery", label: "Gallery", match: edition.homePage ? "^/gallery$" : "^/(gallery)?$" },
+    { href: inventory, label: "Inventory", match: "/inventory$" },
+    { href: DOCS, label: "Docs" },
+  ];
+  // On a phone the header is the logo and a burger, whose menu holds the rest (#141).
   return (
     <header className="site-header">
       <div className="left">
         <Logo />
-        <SiteNav
-          links={[
-            // `/` is the gallery too, unless the edition gives a home page.
-            { href: "/gallery", label: "Gallery", match: edition.homePage ? "^/gallery$" : "^/(gallery)?$" },
-            { href: inventory, label: "Inventory", match: "/inventory$" },
-            { href: DOCS, label: "Docs" },
-          ]}
-        />
+        <SiteNav links={links} />
       </div>
+      <SiteMenu links={links} account={viewer ? { href: "/settings", label: viewer.username } : { href: "/login", label: "Sign in" }} />
       {viewer ? (
         <Link href="/settings" className="account">
           <span>{viewer.username}</span>

@@ -155,12 +155,19 @@ export function VersionView(p: VersionViewProps) {
               versions={p.versions}
               number={p.number}
               href={(n) => `${n === latest ? base : `${base}/v/${n}`}${p.tab}`}
+              compare={(n) => `${base}/compare/${n - 1}...${n}`}
             />
           </>
         }
         tabs={tablist}
         info={drawn}
       >
+        {/* What changed since the version before (#141), beside Info. */}
+        {p.number > 1 && (
+          <Link className="button outline wf-bar-compare" href={`${base}/compare/${p.number - 1}...${p.number}`}>
+            Show changes
+          </Link>
+        )}
         <PanelButton name="change" className="button wf-bar-change">
           Change
         </PanelButton>

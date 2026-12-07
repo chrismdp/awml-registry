@@ -7,11 +7,14 @@
 // visiblePlatforms, which lists platforms across owners, keeps to the public
 // ones and those of the viewer's own organisations in its query.
 
-// The checked ways in, by file: src/server/registry.ts, src/server/platforms.ts,
-// src/server/systems.ts, src/server/fit.ts and src/server/organisations.ts.
+// The checked ways in, by file: src/server/registry.ts, src/server/compare.ts,
+// src/server/platforms.ts, src/server/systems.ts, src/server/fit.ts and
+// src/server/organisations.ts. compareVersions reads its two versions with
+// readComparison, which checks as readVersion does (#141).
 export const ENTRY_POINTS = [
   "readWorkflow",
   "readVersion",
+  "compareVersions",
   "pushVersion",
   "forkWorkflow",
   "forksOf",

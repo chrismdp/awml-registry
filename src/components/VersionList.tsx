@@ -10,10 +10,12 @@ export function Versions({
   versions,
   number,
   href,
+  compare,
 }: {
   versions: ListedVersion[];
   number: number;
   href: (number: number) => string;
+  compare?: (number: number) => string;
 }) {
   const latest = versions[0]?.number ?? number;
   if (versions.length <= 1)
@@ -24,7 +26,7 @@ export function Versions({
     );
   return (
     <VersionPicker number={number} latest={latest}>
-      <VersionList versions={versions} shown={number} href={href} />
+      <VersionList versions={versions} shown={number} href={href} compare={compare} />
     </VersionPicker>
   );
 }
@@ -33,15 +35,19 @@ export function Versions({
 // "#8 · chrismdp · Today 4:43pm · 0.11": the number, linked to that version
 // unless it is the one shown, who pushed it, linked to their page, when, in
 // UK time, and the AWML its file says it is; then "Showing" for the one shown
-// and "Latest" for the newest, which comes first.
+// and "Latest" for the newest, which comes first. A workflow's give each
+// version but the first a Show changes link, to what changed since the one
+// before (#141).
 export function VersionList({
   versions,
   shown,
   href,
+  compare,
 }: {
   versions: ListedVersion[];
   shown: number;
   href: (number: number) => string;
+  compare?: (number: number) => string;
 }) {
   const latest = versions[0]?.number;
   const sep = <span className="sep"> · </span>;
@@ -66,6 +72,11 @@ export function VersionList({
           )}
           {v.number === shown && <span className="mark">Showing</span>}
           {v.number === latest && <span className="mark">Latest</span>}
+          {compare && v.number > 1 && (
+            <Link className="versions-compare" href={compare(v.number)}>
+              Show changes
+            </Link>
+          )}
         </li>
       ))}
     </ol>

@@ -17,6 +17,7 @@ import {
   type DrawnScope,
   type Point,
 } from "./drawing";
+import { RING, TAG, TAG_BOX } from "./changes";
 import { baseline, textWidth } from "./text";
 
 // The pieces of a drawing as SVG, each at its own origin: the same markup
@@ -47,7 +48,8 @@ export function PartGraphic({ part, link, open = false }: { part: DrawnPart; lin
   y += part.lines.length * LABEL.line;
   const tierTop = y + TIER.gap;
   return (
-    <g className={`flow-part flow-kind-${part.kind}${part.outline ? ` ${part.outline}` : ""}${part.agentRun ? " agent-run" : ""}`}>
+    <g className={`flow-part flow-kind-${part.kind}${part.outline ? ` ${part.outline}` : ""}${part.agentRun ? " agent-run" : ""}${part.fade ? ` fade-${part.fade}` : ""}`}>
+      {part.change && <ChangeMark kind={part.kind} change={part.change} width={part.width} height={part.height} />}
       <path className="flow-shape" d={d} />
       {extra && <path className="flow-shape-line" d={extra} />}
       {caption}
@@ -79,6 +81,33 @@ export function PartGraphic({ part, link, open = false }: { part: DrawnPart; lin
     </g>
   );
 }
+
+// What a comparison marks on a part of the newer version (#141): a ring round
+// it, solid ink for one added and dashed for one changed, and its tag above
+// its top left corner, black "+ New" or outlined "~ Changed".
+function ChangeMark({ kind, change, width, height }: { kind: DrawnPart["kind"]; change: "added" | "changed"; width: number; height: number }) {
+  return (
+    <g className={`flow-change ${change}`}>
+      <path className="flow-ring" d={outline(kind, width + 2 * RING, height + 2 * RING).d} transform={`translate(${-RING}, ${-RING})`} />
+      <Tag text={TAG[change]} change={change} x={0} y={-RING - TAG_BOX.gap - TAG_BOX.height} />
+    </g>
+  );
+}
+
+// A comparison's tag (#141), its top left corner at x, y.
+function Tag({ text, change, x, y }: { text: string; change: "added" | "changed"; x: number; y: number }) {
+  return (
+    <g className={`flow-tag ${change}`} transform={`translate(${x}, ${y})`}>
+      <rect x={0.75} y={0.75} width={tagWidth(text) - 1.5} height={TAG_BOX.height - 1.5} rx={5} />
+      <text x={TAG_BOX.padX} y={baseline(TAG_BOX.size, TAG_BOX.height)} fontSize={TAG_BOX.size}>
+        {text}
+      </text>
+    </g>
+  );
+}
+
+// A tag's width, its text bold.
+const tagWidth = (text: string) => Math.ceil(textWidth(text, TAG_BOX.size) * 1.08) + 2 * TAG_BOX.padX;
 
 // The small chain mark in a linked part's top-right corner.
 function LinkMark({ x, y, off }: Point & { off: boolean }) {
@@ -163,11 +192,15 @@ export function roundedPath(points: Point[], radius = 10) {
 // the cross a refused read ends in. A line's arrowhead is its colour: red for one that breaks a
 // rule or takes untrusted text to an outside action unstopped, orange for one that carries it,
 // green out of what stopped it (#83), and otherwise its style's.
-const ARROWS = ["solid", "dotted", "thick", "broken", "carries", "stopped"] as const;
-const THICK = new Set<string>(["thick", "broken", "carries", "stopped"]);
-const arrowKind = (line: Pick<DrawnLine, "style" | "broken" | "untrusted">) =>
-  line.broken || line.untrusted === "unstopped" ? "broken" : (line.untrusted ?? line.style);
-export const arrowOf = (id: string, line: Pick<DrawnLine, "style" | "broken" | "untrusted">) => `${id}-arrow-${arrowKind(line)}`;
+const ARROWS = ["solid", "dotted", "thick", "broken", "carries", "stopped", "added"] as const;
+const THICK = new Set<string>(["thick", "broken", "carries", "stopped", "added"]);
+type Arrowed = Pick<DrawnLine, "style" | "broken" | "untrusted" | "change">;
+// A line added since the version compared with is thick ink (#141), unless it
+// is red or carries untrusted text, which keep their colours.
+const addedInk = (line: Arrowed) => line.change === "added" && !line.broken && !line.untrusted;
+const arrowKind = (line: Arrowed) =>
+  line.broken || line.untrusted === "unstopped" ? "broken" : (line.untrusted ?? (addedInk(line) ? "added" : line.style));
+export const arrowOf = (id: string, line: Arrowed) => `${id}-arrow-${arrowKind(line)}`;
 export function Arrowheads({ id }: { id: string }) {
   return (
     <defs>
@@ -204,7 +237,7 @@ export function LineGraphic({ id, line, d, bare }: { id: string; line: DrawnLine
   const arrow = `url(#${arrowOf(id, line)})`;
   return (
     <path
-      className={`flow-line ${line.style}${line.broken ? " broken" : ""}${line.untrusted ? ` ${line.untrusted}` : ""}`}
+      className={`flow-line ${line.style}${line.broken ? " broken" : ""}${line.untrusted ? ` ${line.untrusted}` : ""}${addedInk(line) ? " added" : ""}${line.fade ? ` fade-${line.fade}` : ""}`}
       d={d}
       markerEnd={bare === "end" ? undefined : line.refused ? `url(#${id}-cross)` : line.arrowEnd ? arrow : undefined}
       markerStart={line.arrowStart && bare !== "start" ? arrow : undefined}
@@ -212,11 +245,19 @@ export function LineGraphic({ id, line, d, bare }: { id: string; line: DrawnLine
   );
 }
 
-// A line's label: a pill centred on its line.
-export function LabelGraphic({ label, at, style }: { label: DrawnLabel; at: Point; style: string }) {
+// The tag on a line's label (#141): "+ New" on a red line the version compared
+// with didn't have, and "~ Changed" on a line that changed.
+const lineTag =(line: Pick<DrawnLine, "newError" | "change">) =>
+  line.newError ? ({ text: TAG.added, change: "added" } as const) : line.change === "changed" ? ({ text: TAG.changed, change: "changed" } as const) : undefined;
+
+// A line's label: a pill centred on its line, with the tag of a comparison
+// (#141) over its top left corner, faded as its line is.
+export function LabelGraphic({ label, at, style, line }: { label: DrawnLabel; at: Point; style: string; line?: Pick<DrawnLine, "newError" | "change" | "fade"> }) {
   const top = at.y - label.height / 2;
+  const tag = line && lineTag(line);
   return (
-    <g className={`flow-line-label ${style}`}>
+    <g className={`flow-line-label ${style}${line?.fade ? ` fade-${line.fade}` : ""}`}>
+      {tag && <Tag text={tag.text} change={tag.change} x={at.x - label.width / 2} y={top - TAG_BOX.height - 3} />}
       <rect x={at.x - label.width / 2} y={top} width={label.width} height={label.height} rx={Math.min(label.height / 2, 11)} />
       <text textAnchor="middle" fontSize={LINE_LABEL.size}>
         {label.lines.map((line, i) => (

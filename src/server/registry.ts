@@ -545,28 +545,44 @@ export async function readVersion(
   // The version, the list of versions and where it was forked from are read
   // at once, as none depends on another.
   const [[v], origin, versions] = await Promise.all([
-    db
-      .select({
-        number: version.number,
-        pushedAt: version.pushedAt,
-        pushedBy: user.username,
-        workflow: version.workflow,
-        security: version.security,
-        platform: version.platform,
-        check: version.check,
-        checks: version.checks,
-        summary: version.summary,
-      })
-      .from(version)
-      .innerJoin(user, eq(user.id, version.pushedBy))
-      .where(where)
-      .orderBy(desc(version.number))
-      .limit(1),
+    versionRows(db, where).limit(1),
     originOf(db, viewer, w.forkedFrom),
     versionList(db, w.id),
   ]);
   if (!v) return null;
   await notePrivateView(db, viewer, owner, w, `${owner.slug}/${w.slug} v${v.number}`);
+  return versionRead(owner, w, v, origin, versions);
+}
+
+// The versions `where` picks, newest first, as their reads take them.
+const versionRows = (db: Db, where: SQL | undefined) =>
+  db
+    .select({
+      number: version.number,
+      pushedAt: version.pushedAt,
+      pushedBy: user.username,
+      workflow: version.workflow,
+      security: version.security,
+      platform: version.platform,
+      check: version.check,
+      checks: version.checks,
+      summary: version.summary,
+    })
+    .from(version)
+    .innerJoin(user, eq(user.id, version.pushedBy))
+    .where(where)
+    .orderBy(desc(version.number));
+
+// A version as it is read: its workflow's owner, slug, title and visibility,
+// its own number, who pushed it and when, its files, its checks and summary,
+// where its workflow was forked from and the workflow's versions.
+function versionRead(
+  owner: Owner,
+  w: Workflow,
+  v: Awaited<ReturnType<typeof versionRows>>[number],
+  origin: Awaited<ReturnType<typeof originOf>>,
+  versions: Awaited<ReturnType<typeof versionList>>,
+) {
   const files: Files = {};
   if (v.workflow !== null) files.workflow = v.workflow;
   if (v.security !== null) files.security = v.security;
@@ -587,6 +603,39 @@ export async function readVersion(
     ...origin,
     versions,
   };
+}
+
+export type VersionRead = ReturnType<typeof versionRead>;
+
+// Two versions of one workflow to compare (#141), `range.from` before
+// `range.to`, as the viewer may read the workflow: null when they may not, or
+// it doesn't exist, the same whatever the range, so the answer never says a
+// private workflow is there; and refused when the range isn't two of its
+// versions, the older first. Reading a private workflow's comparison records
+// one private view, as reading a version does.
+export async function readComparison(
+  db: Db,
+  viewer: Viewer,
+  ownerSlug: string,
+  slug: string,
+  range: { from: number; to: number } | null,
+): Promise<{ from: VersionRead; to: VersionRead } | { refused: string } | null> {
+  const found = await readable(db, viewer, ownerSlug, slug);
+  if (!found) return null;
+  const { owner, workflow: w } = found;
+  const name = `${owner.slug}/${w.slug}`;
+  if (!range || !(Number.isInteger(range.from) && Number.isInteger(range.to) && range.from >= 1 && range.from < range.to))
+    return { refused: `Compare two versions of ${name}, the older first, as compare/{m}...{n}, such as compare/1...2.` };
+  const [rows, origin, versions] = await Promise.all([
+    versionRows(db, and(eq(version.workflowId, w.id), inArray(version.number, [range.from, range.to]))),
+    originOf(db, viewer, w.forkedFrom),
+    versionList(db, w.id),
+  ]);
+  const at = (n: number) => rows.find((r) => r.number === n);
+  const missing = [range.from, range.to].find((n) => !at(n));
+  if (missing !== undefined) return { refused: `${name} has no version ${missing}.` };
+  await notePrivateView(db, viewer, owner, w, `${name} v${range.from}...v${range.to}`);
+  return { from: versionRead(owner, w, at(range.from)!, origin, versions), to: versionRead(owner, w, at(range.to)!, origin, versions) };
 }
 
 const ownerSlugSql = sql<string>`coalesce(

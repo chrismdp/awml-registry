@@ -6,7 +6,7 @@ import { createAWML, type AWML, type ConvertError } from "../../vendor/awml/awml
 import pin from "../../vendor/awml/version.json";
 import { loadAwmlModule } from "@/engine/module";
 import { memoise } from "./memo";
-import type { Engine, Files, FitReport, ListedCheck, Named, PartsReport, Summary } from "./types";
+import type { Diff, Engine, Files, FitReport, ListedCheck, Named, PartsReport, Summary } from "./types";
 
 // One Go runtime per process or Worker isolate, started on first use. A start
 // that fails, such as before `npm run engine:build`, isn't kept, so the next
@@ -102,6 +102,12 @@ export const wasmEngine: Engine = {
     async (workflow: string, descriptions: string[]) =>
       JSON.parse((await awml()).fitPartsJSON([workflow, ...descriptions])) as PartsReport,
     5,
+  ),
+  diff: memoise(
+    async (older: string, newer: string) =>
+      JSON.parse(
+        (await awml()).diffJSON({ file: "workflow.yaml", source: older }, { file: "workflow.yaml", source: newer }),
+      ) as Diff,
   ),
   checksAcross: memoise(async (files: Named[]) => {
     const listed = JSON.parse((await awml()).checksJSON(files)) as Listed;
