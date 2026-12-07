@@ -271,7 +271,10 @@ export async function loadComparison(owner: string, slug: string, range: string)
   if (!compared) await followOldName(context.db, owner, `/${encodeURIComponent(slug)}/compare/${encodeURIComponent(range)}`);
   if (!compared || "refused" in compared) notFound();
   const { from, to } = compared;
-  const shown = await versionProps(context, to, String(to.number), "security", undefined, false);
+  // A version stored before 0.4 with only a platform file has no security
+  // view, so it is drawn as its platform view, as its own page draws it.
+  const view = to.files.workflow !== undefined || to.files.security !== undefined ? "security" : "platform";
+  const shown = await versionProps(context, to, String(to.number), view, undefined, false);
   const head = {
     owner: to.owner,
     slug: to.slug,
@@ -286,15 +289,17 @@ export async function loadComparison(owner: string, slug: string, range: string)
   if ("unreadable" in compared) return { ...head, unreadable: compared.unreadable };
   const { diff, files } = compared;
   const [olderGraph, newerGraph] = await Promise.all([engine.graph(files.from), engine.graph(files.to)]);
-  const only = changesOnlyGraph(newerGraph, diff);
-  const changes = only ? await drawingsOf(context.db, only) : null;
   const drawn = shown.drawing;
+  // Changes only is laid out only when the page draws the newer version.
+  const only = drawn && !("undrawn" in drawn) ? changesOnlyGraph(newerGraph, diff) : null;
+  const changes = only ? await drawingsOf(context.db, only) : null;
   return {
     ...head,
     counts: countsOf(diff),
     targets: {
       added: [...diff.parts.added, ...diff.scopes.added][0]?.id,
-      changed: [...diff.parts.changed, ...diff.scopes.changed][0]?.id ?? diff.lines.changed[0]?.to,
+      // The first of what the chip counts: a part changed, else a drawn line.
+      changed: diff.parts.changed[0]?.id ?? diff.lines.changed.find((l) => l.kind !== "tie" && l.kind !== "hidden")?.to,
       linesAdded: diff.lines.added.find((l) => l.kind !== "tie" && l.kind !== "hidden")?.to,
       newErrors: diff.errors.new[0]?.to,
     },

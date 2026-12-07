@@ -292,6 +292,17 @@ describe("the compare page (#141)", () => {
     expect(text(html)).toContain("Version 1 is stored in AWML 0.8, so the files compared are both converted to AWML 0.11.");
   });
 
+  it("draws a newer version stored before 0.4 with only a platform file, which has no security view, rather than a 404", async () => {
+    const ana = await person("ana");
+    const platform = example("legacy/dinners-platform.yaml");
+    const summary = JSON.parse(example("legacy/dinners-platform.summary.json"));
+    await storeVersion(ana.username, "news", ana, { platform }, { summary });
+    await storeVersion(ana.username, "news", ana, { platform: platform.replace(/title: .*/, "title: Dinners, again") }, { summary });
+    const { status, html } = await page(ana.username, "1...2");
+    expect(status).toBe(200);
+    expect(html).toContain("cannot-draw");
+  });
+
   it("is a 404 for a base after the head, the same version twice, a version that doesn't exist and a missing workflow", async () => {
     const ana = await newsletter();
     for (const range of ["2...1", "2...2", "1...9", "1..2"]) expect((await page(ana.username, range)).status, range).toBe(404);
