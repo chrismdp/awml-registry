@@ -76,21 +76,24 @@ export const buttonAt = (j: Pick<Jump, "at" | "dir">, zoom: number, size: number
 };
 
 // Every jump button, by line, at `zoom`, each on its line at buttonAt
-// (#142). On each side of the lit part, the buttons are as big as the room
-// between the lines there leaves, JUMP.space apart on the screen, up to
+// (#142). The buttons are as big as the room between the lines on the lit
+// part's most crowded side leaves, JUMP.space apart on the screen, up to
 // JUMP.button across, so where lines meet the part close together, or the
 // zoom is low, they shrink rather than crowd or leave their lines, and every
 // line keeps its button at any zoom, down to JUMP.least across, decided by the
-// maintainer on 2026-12-06. Zooming in only ever grows them.
+// maintainer on 2026-12-06. Every side's buttons are that one size, so a side
+// with few lines doesn't draw bigger buttons than a crowded one, decided by
+// the maintainer on 2026-12-09. Zooming in only ever grows them.
 export function buttonsAt(jumps: Pick<Jump, "line" | "at" | "dir">[], zoom: number): Map<string, Button> {
-  const at = new Map<string, Button>();
-  for (const [axis, lines] of sidesOf(jumps)) {
-    const along = lines.map((j) => j.at[axis]);
-    const closest = along.slice(1).reduce((least, p, k) => Math.min(least, p - along[k]), Infinity) * zoom;
-    const size = Math.max(JUMP.least, Math.min(JUMP.button, closest - JUMP.space));
-    for (const j of lines) at.set(j.line, buttonAt(j, zoom, size));
-  }
-  return at;
+  const sides = sidesOf(jumps);
+  const closest = Math.min(
+    ...sides.map(([axis, lines]) => {
+      const along = lines.map((j) => j.at[axis]);
+      return along.slice(1).reduce((least, p, k) => Math.min(least, p - along[k]), Infinity);
+    }),
+  );
+  const size = Math.max(JUMP.least, Math.min(JUMP.button, closest * zoom - JUMP.space));
+  return new Map(sides.flatMap(([, lines]) => lines.map((j) => [j.line, buttonAt(j, zoom, size)] as const)));
 }
 
 // The lit part's lines by the side they leave it from, each side's in order

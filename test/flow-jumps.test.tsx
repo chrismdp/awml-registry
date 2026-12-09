@@ -362,7 +362,13 @@ describe("jump buttons on one side of the lit part (#142)", () => {
     }
   });
 
-  it("on other sides don't shrink or hide each other", () => {
+  it("are one size round the part, the size its most crowded side leaves, at any zoom", () => {
+    const side = [{ line: "l", at: { x: 90, y: 80 }, dir: { x: -1, y: 0 } }];
+    for (const zoom of [2, 1, 0.5, 0.1]) {
+      const crowded = sizes(top, zoom).t0;
+      expect(sizes([...top, bottom, ...side], zoom)).toEqual({ t0: crowded, t1: crowded, t2: crowded, t3: crowded, b: crowded, l: crowded });
+    }
+    // A side with one line each: nothing crowds, so full size.
     expect(sizes([top[0], bottom], 0.1)).toEqual({ t0: JUMP.button, b: JUMP.button });
   });
 });
